@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* LILVO S (FunKey S): I2C0 (PB6/PB7) 开着，U-Boot 里用它在开机最早把 AXP209 充电电流设成 400 mA */
+#include "sunxi-u-boot.dtsi"
+
+&i2c0 {
+	status = "okay";
+};

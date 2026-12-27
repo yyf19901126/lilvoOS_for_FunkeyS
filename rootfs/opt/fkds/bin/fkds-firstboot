@@ -1,0 +1,63 @@
+#!/bin/sh
+# fkds-firstboot —— 出厂镜像第一次开机（2026-11-27）
+#   出厂镜像只有 p1（开机文件）+ p2（系统），约 1.8 GB，写到任意容量的卡上。
+#   第一次开机时这里把卡上剩下的空间建成 p3（exFAT，"LILVO S"）放游戏和存档，
+#   放一份 fkds.conf，写"用 p3"标记，然后删掉自己的标记，以后不再跑。
+#   rcS 在 fkds-storage boot 之前调用；标记：/var/lib/fkds/firstboot（内容 new / created）。
+#   日志：/var/lib/fkds/logs/firstboot.txt
+# 安全：
+#   - 只在分区表第 3、4 项都空着时才建分区（fkds_storage addp3 自己会查）；
+#   - 分区表里本来就有 p3 的卡（不是这里建的）绝不格式化；
+#   - 中途断电：下次开机接着做（已建分区就重新格式化）；
+#   - 连续 3 次失败就不再试，照旧用 p1 放游戏（和没有 p3 的老系统一样）。
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+BB=/opt/fkds/bin/busybox
+S=/var/lib/fkds; F=$S/firstboot; LOG=$S/logs/firstboot.txt
+DISK=/dev/mmcblk0; P3=${DISK}p3; N=/run/fkds/p3new
+[ -f $F ] || exit 0
+mkdir -p $S/logs /run/fkds
+log() { read u x < /proc/uptime; echo "$u $*" >> $LOG; echo "fkds-firstboot: $*" >&2; }
+fail() {
+  log "FAILED: $*"
+  n=$(( $(cat $F.tries 2>/dev/null || echo 0) + 1 )); echo $n > $F.tries
+  [ $n -ge 3 ] && { log "3 failures - giving up, games stay on p1"; rm -f $F $F.tries; }
+  $BB umount $N 2>/dev/null; sync; exit 1
+}
+st=$(cat $F 2>/dev/null)
+log "start (stage: ${st:-new}), card $(cat /sys/block/mmcblk0/size 2>/dev/null) sectors"
+if [ "$st" = created ]; then
+  for i in 1 2 3 4 5 6 7 8 9 10; do [ -b $P3 ] && break; sleep 0.5; done
+  [ -b $P3 ] || fail "stage 'created' but $P3 is missing"
+else
+  if [ -b $P3 ]; then
+    log "p3 is already in the partition table (not made here) - leaving it alone"
+    touch $S/storage-p3; rm -f $F $F.tries; sync; exit 0
+  fi
+  fkds_storage addp3 $DISK >> $LOG 2>&1; r=$?
+  if [ $r = 3 ]; then
+    echo created > $F; sync
+    log "partition table written, kernel needs a reboot to see p3 - rebooting"
+    sync; $BB reboot -f; sleep 10; exit 1
+  fi
+  [ $r = 0 ] || fail "addp3 exit $r (card too small or unexpected partition table)"
+  for i in 1 2 3 4 5 6 7 8 9 10; do [ -b $P3 ] && break; sleep 0.5; done
+  [ -b $P3 ] || fail "p3 created but $P3 did not appear"
+  echo created > $F; sync
+fi
+grep -q "^$P3 " /proc/mounts && fail "$P3 is mounted - not formatting"
+fkds_storage settype $DISK 3 07 >> $LOG 2>&1
+LBL="FUNKEY DS"; grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null && LBL="LILVO S"
+mkfs.exfat -L "$LBL" $P3 > /run/fkds/firstboot-mkfs.txt 2>&1 || { cat /run/fkds/firstboot-mkfs.txt >> $LOG; fail "mkfs.exfat"; }
+grep -i "cluster size\|volume size" /run/fkds/firstboot-mkfs.txt >> $LOG 2>/dev/null
+[ "$(fkds_storage type $P3)" = exfat ] || fail "no exFAT on $P3 after formatting"
+mkdir -p $N
+$BB mount -t exfat -o rw,noatime,umask=000,iocharset=utf8 $P3 $N || fail "cannot mount the new p3"
+C=$S/fkds.conf; [ -f $C ] || C=/opt/fkds/etc/fkds.conf.default
+cp $C $N/fkds.conf || fail "cannot write fkds.conf"
+mkdir -p $N/roms $N/bios
+# macOS：不要在卡上建索引 / 事件日志
+touch $N/.metadata_never_index; mkdir -p $N/.fseventsd && touch $N/.fseventsd/no_log
+sync; $BB umount $N || fail "cannot unmount the new p3"
+touch $S/storage-p3; rm -f $F $F.tries; sync
+log "done: p3 ready ($(( $(cat /sys/block/mmcblk0/mmcblk0p3/size 2>/dev/null || echo 0) / 2048 )) MB)"
+exit 0

@@ -1,0 +1,51 @@
+#!/bin/sh
+# fkds-sysupdate <包.tgz> —— 59（F26）：网页升级系统的后台安装（由 fkds_webd 用 setsid 启动，网页服务关掉也不影响）
+#   1. 检查：能读、只有一个顶层目录（fkds-update-NN 或 fkds-lilvo-xxx）、没有绝对路径和 ..、有 install.sh；
+#      包里有 MD5SUMS 就逐个核对
+#   2. 解到 /var/lib/fkds/update/work，运行 install.sh（输出进日志）
+#   3. 结果写进 state：done / failed；装过的记进 history.txt
+# 状态文件：/var/lib/fkds/update/state（第一行状态，第二行说明），日志 log.txt
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+U=/var/lib/fkds/update; S=$U/state; L=$U/log.txt
+T=${1:-$U/upload.tgz}
+st() { printf '%s\n%s\n' "$1" "$2" > $S.tmp && mv $S.tmp $S; }
+fail() { echo "!! $1"; st failed "$1"; rm -rf "${U:?}/work" "${T:?}"; sync; exit 1; }
+mkdir -p $U; : > $L
+exec >> $L 2>&1
+N=$(head -1 $U/name 2>/dev/null); [ -n "$N" ] || N=$(basename "$T")
+echo "== $(date '+%Y-%m-%d %H:%M:%S') update package $N ($(wc -c < "$T" 2>/dev/null) bytes)"
+rm -f $U/.upload-*.part
+st checking "Checking the package"
+tar tzf "$T" > $U/list.txt 2>/dev/null || fail "This file can't be read as an update package"
+top=$(sed -n '1s#^\./##; 1s#/.*##p' $U/list.txt)
+if grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null; then
+  case "$top" in lilvo-s-update-*) ;; fkds-update-*|fkds-lilvo-*) fail "This package is for the DS Micro, not for this console ($top)";; *) fail "This isn't a LILVO S update package ($top)";; esac
+else
+  case "$top" in fkds-update-*|fkds-lilvo-*) ;; *) fail "This isn't a FunKey DS update package ($top)";; esac
+fi
+if sed 's#^\./##' $U/list.txt | grep -v -e "^$top/" -e "^$top\$" | grep -q .; then fail "The package has files outside $top"; fi
+grep -q -e '^/' -e '\.\./' -e '^\.\.' $U/list.txt && fail "The package has unsafe paths"
+sed 's#^\./##' $U/list.txt | grep -qx "$top/install.sh" || fail "The package has no install.sh"
+rm -rf "${U:?}/work"; mkdir -p $U/work
+tar xzf "$T" -C $U/work || fail "Unpacking failed (is the console's storage full?)"
+cd $U/work/$top || fail "Unpacking failed"
+if [ -f MD5SUMS ]; then
+  md5sum -c MD5SUMS > $U/md5.txt 2>&1 || { cat $U/md5.txt | grep -v ': OK$'; fail "The package is damaged (checksum mismatch). Download it again"; }
+  echo "checksums OK ($(grep -c ': OK$' $U/md5.txt) files)"
+fi
+sh -n install.sh || fail "install.sh has an error"
+st installing "Installing $top"
+echo "== installing $top"
+sh ./install.sh; rc=$?
+cd /
+if [ $rc = 0 ]; then
+  echo "$(date '+%Y-%m-%d %H:%M') $top" >> $U/history.txt
+  if grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null; then st done "Installed $top. Power the console off and on again to finish (the button below does it: then press MENU, or close and open the lid)."
+  else st done "Installed $top. Restart the console to finish."; fi
+  echo "== done"
+else
+  st failed "Installing $top failed (code $rc). See the log below."
+  echo "== failed with code $rc"
+fi
+rm -rf "${U:?}/work" "${T:?}"; sync
+exit $rc

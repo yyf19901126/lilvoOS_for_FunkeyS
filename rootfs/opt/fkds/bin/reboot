@@ -1,0 +1,5 @@
+#!/bin/sh
+# LILVO S（FunKey S）：芯片热复位后起不来（见文档 LILVO_S_03），所以"重启"在这台机器上改成干净地关机，
+#   由人按 MENU 或合盖再开来开机。别的机器照旧。网页的按钮（/fm/reboot）、脚本里的 reboot 都会走到这里。
+if grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null; then exec /opt/fkds/bin/lilvo-s-poweroff; fi
+exec /opt/fkds/bb/reboot "$@"

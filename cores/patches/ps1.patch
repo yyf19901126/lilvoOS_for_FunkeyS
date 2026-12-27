@@ -1,0 +1,605 @@
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -2012,8 +2012,9 @@
+       LogErr("info->path required\n");
+       return false;
+    }
+-   is_m3u = (strcasestr(info->path, ".m3u") != NULL);
+-   is_exe = (strcasestr(info->path, ".exe") != NULL);
++   { size_t pl = strlen(info->path); const char *pe = pl > 4 ? info->path + pl - 4 : "";      /* LILVO S: only the real extension counts */
++   is_m3u = strcasecmp(pe, ".m3u") == 0;
++   is_exe = strcasecmp(pe, ".exe") == 0; }
+ 
+    update_variables(false);
+ 
+--- a/libpcsxcore/cdriso.c
++++ b/libpcsxcore/cdriso.c
+@@ -1437,6 +1437,57 @@
+ 
+ // This function is invoked by the front-end when opening an ISO
+ // file for playback
++/* LILVO S: tolerate images that are not plain 2352/2048 (damaged system area, 2336/2448 sectors, leading junk) */
++static long long probe_base; static int probe_ss, probe_xa;
++static int cdread_probe(FILE *f, unsigned int base, void *dest, int sector)
++{
++	unsigned char *dst = dest ? dest : cdbuffer;
++	int ret;
++
++	if (!f || fseeko(f, (off_t)(probe_base + (long long)sector * probe_ss - (probe_xa ? 8 : 0)), SEEK_SET))
++		return -1;
++	memset(dst, 0, 12 * 2);
++	ret = probe_xa ? fread(dst + 16, 1, 2336, f) : fread(dst + 24, 1, 2048, f);
++	sec2msf(sector + 2 * 75, dst + 12);
++	dst[12 + 0] = itob(dst[12 + 0]);
++	dst[12 + 1] = itob(dst[12 + 1]);
++	dst[12 + 2] = itob(dst[12 + 2]);
++	dst[12 + 3] = 2;
++	return ret > 0 ? CD_FRAMESIZE_RAW : -1;
++}
++static int probe_at(FILE *f, long long off)	/* primary volume descriptor at off? */
++{
++	unsigned char b[7];
++	return off >= 0 && !fseeko(f, (off_t)off, SEEK_SET) && fread(b, 1, 7, f) == 7 && !memcmp(b, "\1CD001\1", 7);
++}
++static int probe_image(FILE *f)	/* 0 = found an unusual but usable layout */
++{
++	static const int sizes[] = { 2352, 2048, 2336, 2448, 2368 };
++	const size_t N = 4 << 20;
++	unsigned char *b = malloc(N), q[6];
++	size_t n, i, k;
++	int ok = -1;
++
++	if (!b)
++		return -1;
++	rewind(f);
++	n = fread(b, 1, N, f);
++	for (i = 0; ok < 0 && i + 7 < n; i++) {
++		if (b[i] != 1 || memcmp(b + i, "\1CD001\1", 7))
++			continue;
++		for (k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++)
++			if (!fseeko(f, (off_t)(i + sizes[k]), SEEK_SET) && fread(q, 1, 6, f) == 6 && !memcmp(q + 1, "CD001", 5))
++				break;
++		if (k == sizeof(sizes) / sizeof(sizes[0]))
++			continue;
++		probe_ss = sizes[k];
++		probe_base = (long long)i - 16ll * probe_ss;
++		probe_xa = probe_ss >= 2336 && i >= 8 && !memcmp(b + i - 8, b + i - 4, 4);
++		ok = 0;
++	}
++	free(b);
++	return ok;
++}
+ int ISOopen(const char *fname)
+ {
+ 	boolean isMode1ISO = FALSE;
+@@ -1548,6 +1599,24 @@
+ 			isMode1ISO = TRUE;
+ 		}
+ 	}
++	/* LILVO S: the .cue named a file that is not there and a same-named .bin was used instead: take the length from it */
++	if (bin_filename == alt_bin_filename && numtracks == 1 && ti[1].type == CDRT_DATA && !ti[1].handle)
++		ti[1].length = size_main / 2352u;
++	if (cdHandle && cdimg_read_func == cdread_normal && !subChanMixed && numtracks <= 1) {
++		long long o = numtracks ? ti[1].start_offset : 0;
++		if (!(isMode1ISO ? probe_at(cdHandle, 16 * 2048) : probe_at(cdHandle, o + 16 * 2352 + 24) || probe_at(cdHandle, o + 16 * 2352 + 16))
++		    && probe_image(cdHandle) == 0) {
++			SysPrintf("unusual image: sector size %d, base %lld, xa %d\n", probe_ss, probe_base, probe_xa);
++			strcat(image_str, "[probed]");
++			isMode1ISO = FALSE;
++			cdimg_read_func = cdread_probe;
++			numtracks = 1;
++			ti[1].type = CDRT_DATA;
++			ti[1].start_offset = 0;
++			ti[1].start = 2 * 75;
++			ti[1].length = (size_main - probe_base) / probe_ss;
++		}
++	}
+ 	if (cdHandle && numtracks == 0) {
+ 		// assume some metadata-less format
+ 		numtracks = 1;
+@@ -1690,6 +1759,57 @@
+ // read track
+ // time: byte 0 - minute; byte 1 - second; byte 2 - frame (non-bcd)
+ // buf: if NULL, data is kept in internal buffer accessible by ISOgetBuffer()
++/* LILVO S: a sector without sync or with an impossible mode gets a proper header, the data stays as it is */
++unsigned int ls_fixed, ls_fixed_first, ls_fixed_last;
++static void fix_header(unsigned char *b, int sector)
++{
++	static const unsigned char sync[12] = { 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0 };
++	int i;
++
++	if (!memcmp(b, sync, 12) && b[15] <= 2) {
++		if (b[15])
++			return;
++		for (i = 24; i < 24 + 2048 && !b[i]; i++)
++			;
++		if (i == 24 + 2048)	/* a real empty (mode 0) sector */
++			return;
++	}
++	memcpy(b, sync, 12);
++	sec2msf(sector + 2 * 75, b + 12);
++	b[12] = itob(b[12]); b[13] = itob(b[13]); b[14] = itob(b[14]);
++	b[15] = 2;
++	if (memcmp(b + 16, b + 20, 4) || !(b[18] & 0x2e)) {
++		static const unsigned char sub[8] = { 0, 0, 8, 0, 0, 0, 8, 0 };
++		memcpy(b + 16, sub, 8);
++	}
++	if (!ls_fixed++)
++		ls_fixed_first = sector;
++	ls_fixed_last = sector;
++}
++/* looks at one sector header in 64 and logs where the damaged ones are */
++void ISOscan_bad(void)
++{
++	unsigned char h[16]; char l[300]; int i, n = 0, bad = 0, all = 0, from = -1, last = 0, runs = 0;
++	int len = ti[1].length;
++	if (cdimg_read_func != cdread_normal || !cdHandle)
++		return;
++	for (i = 0; i <= len + 63; i += 64) {
++		int b = 0;
++		if (i < len) {
++			if (fseeko(cdHandle, (off_t)i * 2352, SEEK_SET) || fread(h, 1, 16, cdHandle) != 16)
++				break;
++			b = h[0] != 0 || h[1] != 0xff || h[10] != 0xff || h[11] != 0 || h[15] > 2;
++			all++; bad += b;
++		}
++		if (b) { if (from < 0) from = i; last = i; }
++		else if (from >= 0) {
++			if (runs++ < 16) n += sprintf(l + n, " %d-%d", from, last);
++			from = -1;
++		}
++	}
++	l[n] = 0;
++	SysPrintf("disc: damaged headers in %d of %d sampled sectors, %d areas:%s\n", bad, all, runs, l);
++}
+ int ISOreadTrack(const unsigned char *time, void *buf)
+ {
+ 	int sector = msf2sec(time);
+@@ -1708,6 +1828,8 @@
+ 	ret = cdimg_read_func(cdHandle, 0, buf, sector);
+ 	if (ret < 12*2 + 2048)
+ 		return -1;
++	if (cdimg_read_func == cdread_normal && ti[1].type == CDRT_DATA && sector + 2 * 75 < (int)(ti[1].start + ti[1].length))
++		fix_header(buf ? buf : cdbuffer, sector);
+ 
+ 	return 0;
+ }
+--- a/libpcsxcore/cdrom.c
++++ b/libpcsxcore/cdrom.c
+@@ -1332,6 +1332,40 @@
+ 		CDR_LOG("FifoOffset(1) %d/%d\n", cdr.FifoOffset, cdr.FifoSize);
+ }
+ 
++/* LILVO S: what the game did with the disc, for the log */
++extern unsigned int ls_fixed, ls_fixed_first, ls_fixed_last;
++static struct { u32 a, b; } ls_run[24]; static int ls_runs, ls_err, ls_drop, ls_sect;
++static struct { u8 c, n, p[3]; } ls_cmd[16]; static u32 ls_cmds;
++static void ls_read(const u8 *t, int ok)
++{
++	u32 s = (t[0] * 60 + t[1]) * 75 + t[2] - 150;
++	int i = ls_runs ? (ls_runs - 1) % 24 : 0;
++	if (!ok) ls_err++;
++	ls_sect++;
++	if (ls_runs && (s == ls_run[i].b || s == ls_run[i].b + 1)) { ls_run[i].b = s; return; }
++	i = ls_runs++ % 24;
++	ls_run[i].a = ls_run[i].b = s;
++}
++int ps1_stuck(void) { return ls_sect < 64; }	/* the BIOS never got to the main program */
++void ps1_diag(void)
++{
++	char l[420];
++	int i, n, from;
++	SysPrintf("diag: %d sectors read, %d errors, %d ignored, %u headers repaired (%u - %u), pc %08x, sr %08x, irq %x/%x\n",
++		ls_sect, ls_err, ls_drop, ls_fixed, ls_fixed_first, ls_fixed_last, psxRegs.pc, psxRegs.CP0.n.SR, psxHu32(0x1070), psxHu32(0x1074));
++	for (n = 0, from = ls_runs > 24 ? ls_runs - 24 : 0, i = from; i < ls_runs; i++)
++		n += sprintf(l + n, " %u-%u", ls_run[i % 24].a, ls_run[i % 24].b);
++	l[n] = 0;
++	SysPrintf("diag: reads (%d):%s\n", ls_runs, l);
++	for (n = 0, i = ls_cmds > 16 ? ls_cmds - 16 : 0; i < (int)ls_cmds; i++) {
++		int k, j = i % 16;
++		n += sprintf(l + n, " %02x", ls_cmd[j].c);
++		for (k = 0; k < ls_cmd[j].n && k < 3; k++)
++			n += sprintf(l + n, "%c%02x", k ? ',' : ':', ls_cmd[j].p[k]);
++	}
++	l[n] = 0;
++	SysPrintf("diag: commands (%u):%s\n", ls_cmds, l);
++}
+ static void cdrReadInterrupt(void)
+ {
+ 	const struct { u8 file, chan, mode, coding; } *subhdr;
+@@ -1360,6 +1394,7 @@
+ 		buf = cdra_getBuffer();
+ 	if (buf == NULL)
+ 		read_ok = 0;
++	ls_read(cdr.SetSectorPlay, read_ok);
+ 
+ 	if (!read_ok) {
+ 		CDR_LOG_I("cdrReadInterrupt() Log: err\n");
+@@ -1411,6 +1446,7 @@
+ 		deliver_data = 0;
+ 	if (!(cdr.Mode & MODE_SIZE_2340) && buf[3] != 1 && buf[3] != 2) {
+ 		deliver_data = 0; // according to duckstation
++		ls_drop++;
+ 		CDR_LOG_I("%d:%02d:%02d msf %x:%02x:%02x mode %02x ignored\n",
+ 			cdr.SetSectorPlay[0], cdr.SetSectorPlay[1], cdr.SetSectorPlay[2],
+ 			buf[0], buf[1], buf[2], buf[3]);
+@@ -1501,6 +1537,7 @@
+ 	SysPrintf(" @%08x\n", psxRegs.pc);
+ #endif
+ 
++	{ int k = ls_cmds++ % 16; ls_cmd[k].c = rt; ls_cmd[k].n = cdr.ParamC; memcpy(ls_cmd[k].p, cdr.Param, 3); }
+ 	cdr.ResultReady = 0;
+ 	cdr.Ctrl |= 0x80;
+ 
+--- a/libpcsxcore/misc.c
++++ b/libpcsxcore/misc.c
+@@ -104,52 +104,215 @@
+ 	if (buf == NULL) return -1; \
+ 	else CheckPPFCache((u8 *)buf, time[0], time[1], time[2]);
+ 
+-#define READDIR(_dir) \
+-	READTRACK(); \
+-	memcpy(_dir, buf + 12, 2048); \
+- \
+-	incTime(); \
+-	READTRACK(); \
+-	memcpy(_dir + 2048, buf + 12, 2048);
+-
+-int GetCdromFile(u8 *mdir, u8 *time, char *filename) {
+-	struct iso_directory_record *dir;
+-	int retval = -1;
+-	u8 ddir[4096];
+-	u8 *buf;
+-	int i;
++extern void ISOscan_bad(void);
++/* LILVO S: whole directories (the original stopped at the end of the first sector) */
++#define DIR_MAX (32 * 2048)
++static u32 rd32(const u8 *p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; }
++static int is_dir_sector(const u8 *b)	/* starts with a "." record? */
++{
++	return b[0] >= 34 && b[32] == 1 && b[33] == 0 && (b[25] & 2);
++}
++static u8 *read_lba(u32 lba)
++{
++	u8 l[4] = { lba, lba >> 8, lba >> 16, lba >> 24 }, t[4] = { 0, 0, 0, 0 };
++	char *b;
++	if (lba > 450000)
++		return NULL;
++	mmssdd((char *)l, (char *)t);
++	if (cdra_readTrack(t) || (b = (char *)cdra_getBuffer()) == NULL)
++		return NULL;
++	CheckPPFCache((u8 *)b, t[0], t[1], t[2]);
++	return (u8 *)b + 12;
++}
++static u8 *read_dir(u32 lba, int *size)	/* malloc'ed */
++{
++	u8 *b = read_lba(lba), *d;
++	int i, n = 2048;
+ 
+-	// only try to scan if a filename is given
+-	if (filename == INVALID_PTR || !strlen(filename)) return -1;
++	if (b == NULL)
++		return NULL;
++	if (is_dir_sector(b)) {
++		u32 sz = rd32(b + 10);
++		n = sz < 2048 ? 2048 : sz > DIR_MAX ? DIR_MAX : (int)((sz + 2047) & ~2047u);
++	}
++	if ((d = calloc(1, n)) == NULL)
++		return NULL;
++	memcpy(d, b, 2048);
++	for (i = 2048; i < n && (b = read_lba(lba + i / 2048)) != NULL; i += 2048)
++		memcpy(d + i, b, 2048);
++	*size = n;
++	return d;
++}
++static u32 path_root(void)	/* root directory according to the path table, 0 = none */
++{
++	u8 *b = read_lba(16);
++	u32 l = b ? rd32(b + 140) : 0;
++	if (!l || (b = read_lba(l)) == NULL || b[0] != 1)
++		return 0;
++	l = rd32(b + 2);
++	return l && (b = read_lba(l)) != NULL && is_dir_sector(b) ? l : 0;
++}
++static u32 root_lba(void)	/* 0 = no volume descriptor */
++{
++	u8 *b = read_lba(16);
++	u32 root, r2;
+ 
+-	i = 0;
+-	while (i < 4096) {
+-		dir = (struct iso_directory_record*) &mdir[i];
+-		if (dir->length[0] == 0) {
+-			return -1;
++	if (b == NULL)
++		return 0;
++	root = rd32(b + 156 + 2);
++	if (root && (b = read_lba(root)) != NULL && is_dir_sector(b))
++		return root;
++	if ((r2 = path_root()) != 0) {
++		SysPrintf("root directory record is bad (%u), using the path table (%u)\n", root, r2);
++		return r2;
++	}
++	return root;
++}
++static void log_root(void)
++{
++	u8 *b = read_lba(16), *d;
++	u32 root = root_lba();
++	char line[400];
++	int i = 0, n = 0, c = 0, k, l = 0;
++
++	if (b == NULL || (b = read_lba(16)) == NULL) {
++		SysPrintf("disc: sector 16 cannot be read\n");
++		return;
++	}
++	{ char vol[33]; u32 r1 = rd32(b + 158), sz = rd32(b + 166), pt = rd32(b + 140); memcpy(vol, b + 40, 32); vol[32] = 0;
++	SysPrintf("disc: volume \"%.32s\", root at %u size %u, path table at %u -> root %u\n", vol, r1, sz, pt, path_root()); }
++	if ((d = read_dir(root, &n)) == NULL) {
++		SysPrintf("disc: root directory at %u cannot be read\n", root);
++		return;
++	}
++	for (k = 0; k < 48; k++)
++		l += sprintf(line + l, "%02x", d[k]);
++	SysPrintf("disc: root %u, %d sectors, starts %s\n", root, n / 2048, line);
++	for (l = 0; i + 34 < n; i += d[i]) {
++		int nl;
++		if (d[i] < 34) {
++			i = (i / 2048 + 1) * 2048;
++			if (i + 34 >= n || d[i] < 34)
++				break;
++		}
++		nl = d[i + 32];
++		if (nl > d[i] - 33)
++			break;
++		if (nl > 1 && ++c <= 60) {
++			l += sprintf(line + l, " %.*s%s", nl > 30 ? 30 : nl, d + i + 33, d[i + 25] & 2 ? "/" : "");
++			if (l > 300) { SysPrintf("disc:%s\n", line); l = 0; }
+ 		}
+-		i += (u8)dir->length[0];
++	}
++	if (l)
++		SysPrintf("disc:%s\n", line);
++	SysPrintf("disc: %d entries\n", c);
++	free(d);
++}
++
++/* looks for filename from the root directory, leaves its start in time */
++static int find_from(u32 lba, u8 *time, const char *filename)
++{
++	u8 *d, *e;
++	int i, n, depth;
+ 
+-		if (dir->flags[0] & 0x2) { // it's a dir
+-			if (!strnicmp((char *)&dir->name[0], filename, dir->name_len[0])) {
+-				if (filename[dir->name_len[0]] != '\\') continue;
+-
+-				filename += dir->name_len[0] + 1;
+-
+-				mmssdd(dir->extent, (char *)time);
+-				READDIR(ddir);
+-				i = 0;
+-				mdir = ddir;
++	for (depth = 0; depth < 9; depth++) {
++		u32 next = 0;
++		if ((d = read_dir(lba, &n)) == NULL)
++			return -1;
++		for (i = 0; i + 34 < n; i += e[0]) {
++			int nl;
++			e = d + i;
++			if (e[0] < 34) {	/* rest of this sector is empty */
++				static const u8 z[1] = { 0 };
++				i = (i / 2048 + 1) * 2048;
++				e = (u8 *)z;
++				continue;
+ 			}
+-		} else {
+-			if (!strnicmp((char *)&dir->name[0], filename, strlen(filename))) {
+-				mmssdd(dir->extent, (char *)time);
+-				retval = 0;
++			nl = e[32];
++			if (i + 33 + nl > n)
+ 				break;
++			if (e[25] & 0x2) {
++				if (nl && !strnicmp((char *)e + 33, filename, nl) && filename[nl] == '\\') {
++					filename += nl + 1;
++					next = rd32(e + 2);
++					break;
++				}
++			}
++			else if ((int)strlen(filename) <= nl && !strnicmp((char *)e + 33, filename, strlen(filename))) {
++				mmssdd((char *)e + 2, (char *)time);
++				free(d);
++				return 0;
+ 			}
+ 		}
++		free(d);
++		if (!next)
++			return -1;
++		lba = next;
++	}
++	return -1;
++}
++static int find_file(u8 *time, const char *filename)
++{
++	u32 a, b;
++	if (filename == INVALID_PTR || !strlen(filename) || (a = root_lba()) == 0)
++		return -1;
++	if (find_from(a, time, filename) == 0)
++		return 0;
++	b = path_root();
++	return b && b != a ? find_from(b, time, filename) : -1;
++}
++#define READDIR(_dir) (void)(_dir)
++static char ls_exe[32];	/* main program found by its name, SYSTEM.CNF is unusable */
++static void log_sector(const char *what, u32 lba)
++{
++	char l[200]; u8 *b = read_lba(lba); int i, n = 0;
++	if (!b) { SysPrintf("disc: %s at %u cannot be read\n", what, lba); return; }
++	for (i = 0; i < 72; i++)
++		n += sprintf(l + n, "%02x", b[i - 12]);
++	SysPrintf("disc: %s at %u: %s\n", what, lba, l);
++}
++static int is_exe_name(const u8 *s, int n)	/* SLPS_025.28;1 */
++{
++	int i;
++	if (n < 11 || (n > 11 && s[11] != ';'))
++		return 0;
++	for (i = 0; i < 11; i++) {
++		if (i < 4 ? !isalpha(s[i]) : i == 4 ? (s[i] != '_' && s[i] != '-') : i == 8 ? s[i] != '.' : !isdigit(s[i]))
++			return 0;
++	}
++	return 1;
++}
++static int find_exe(void)
++{
++	u8 *d, *b; int i, n, ok = 0;
++	ls_exe[0] = 0;
++	if ((d = read_dir(root_lba(), &n)) == NULL)
++		return 0;
++	for (i = 0; i + 34 < n && !ok; i += d[i]) {
++		int nl; u32 lba;
++		if (d[i] < 34) {
++			i = (i / 2048 + 1) * 2048;
++			if (i + 34 >= n || d[i] < 34)
++				break;
++		}
++		nl = d[i + 32]; lba = rd32(d + i + 2);
++		if (nl > d[i] - 33)
++			break;
++		if (nl >= 10 && !strncmp((char *)d + i + 33, "SYSTEM.CNF", 10))
++			log_sector("SYSTEM.CNF", lba);
++		if ((d[i + 25] & 2) || !is_exe_name(d + i + 33, nl))
++			continue;
++		log_sector("program", lba);
++		if ((b = read_lba(lba)) != NULL && !memcmp(b, "PS-X EXE", 8)) {
++			sprintf(ls_exe, "%.11s;1", d + i + 33);
++			ok = 1;
++		}
+ 	}
+-	return retval;
++	free(d);
++	return ok;
++}
++int GetCdromFile(u8 *mdir, u8 *time, char *filename) {
++	return find_file(time, filename);
+ }
+ 
+ static void SetBootRegs(u32 pc, u32 gp, u32 sp)
+@@ -225,7 +388,7 @@
+ 	struct iso_directory_record *dir;
+ 	FILE *save_file = NULL;
+ 	u8 time[4], *buf;
+-	u8 mdir[4096];
++	u8 mdir[4096], cnf_copy[12 + 2048 + 1] = { 0 };
+ 	char exename[256];
+ 	u32 cnf_tcb = 4;
+ 	u32 cnf_event = 16;
+@@ -237,7 +400,7 @@
+ 
+ 	save_counter = 0;
+ 
+-	if (!Config.HLE && !exe_save_path) {
++	if (!Config.HLE && !exe_save_path && !ls_exe[0]) {
+ 		if (psxRegs.pc != 0x80030000) // BiosBootBypass'ed or custom BIOS?
+ 			return 0;
+ 		if (Config.SlowBoot)
+@@ -256,7 +419,13 @@
+ 	READDIR(mdir);
+ 
+ 	// Load SYSTEM.CNF and scan for the main executable
+-	if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") == -1) {
++	if (ls_exe[0]) {
++		if (GetCdromFile(mdir, time, ls_exe) == -1)
++			return -1;
++		strcpy(exename, ls_exe);
++		READTRACK();
++	}
++	else if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") == -1) {
+ 		// if SYSTEM.CNF is missing, start an existing PSX.EXE
+ 		if (GetCdromFile(mdir, time, "PSX.EXE;1") == -1) return -1;
+ 		strcpy(exename, "PSX.EXE;1");
+@@ -266,6 +435,7 @@
+ 	else {
+ 		// read the SYSTEM.CNF
+ 		READTRACK();
++		memcpy(cnf_copy, buf, sizeof(cnf_copy) - 1); buf = (u8 *)cnf_copy;
+ 		buf[1023] = 0;
+ 
+ 		ret = sscanf((char *)buf + 12, "BOOT = cdrom:\\%255s", exename);
+@@ -411,12 +581,12 @@
+ 	return 0;
+ }
+ 
+-int CheckCdrom() {
++static int CheckCdrom_() {
+ 	struct iso_directory_record *dir;
+ 	struct CdrStat stat = { 0, 0, };
+ 	unsigned char time[4] = { 0, 2, 4 };
+ 	char *buf;
+-	unsigned char mdir[4096];
++	unsigned char mdir[4096], cnf_copy[12 + 2048 + 1] = { 0 };
+ 	char exename[256];
+ 	int psxtype_from_lic = -1;
+ 	struct { u8 region; const char *str; } lic_strings[] = {
+@@ -471,6 +641,7 @@
+ 
+ 	if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") != -1) {
+ 		READTRACK();
++		memcpy(cnf_copy, buf, sizeof(cnf_copy) - 1); buf = (char *)cnf_copy;
+ 
+ 		sscanf(buf + 12, "BOOT = cdrom:\\%255s", exename);
+ 		if (GetCdromFile(mdir, time, exename) == -1) {
+@@ -547,6 +718,41 @@
+ 	return 0;
+ }
+ 
++int CheckCdrom() {
++	ls_exe[0] = 0;
++	if (CheckCdrom_() == 0)
++		return 0;
++	log_root();
++	ISOscan_bad();
++	if (find_exe()) {
++		int k, c = 0;
++		SysPrintf("CheckCdrom: SYSTEM.CNF is unusable, starting %s directly\n", ls_exe);
++		memset(CdromId, 0, sizeof(CdromId));
++		for (k = 0; ls_exe[k] != ';' && c < (int)sizeof(CdromId) - 1; k++)
++			if (isalnum((int)ls_exe[k]))
++				CdromId[c++] = ls_exe[k];
++		if (Config.PsxAuto)
++			Config.PsxType = CdromId[2] == 'E' ? PSX_TYPE_PAL : PSX_TYPE_NTSC;
++		Apply_Hacks_Cdrom();
++		BuildPPFCache(NULL);
++		return 0;
++	}
++	{ int r, real = 0;	/* same rule as psxMemReset: any real BIOS file will be used */
++	  for (r = 0; r < (int)(sizeof(Config.Bios) / sizeof(Config.Bios[0])); r++)
++		if (Config.Bios[r][0] && strcmp(Config.Bios[r], "HLE")) real = 1;
++	  if (!real)
++		return -1; }
++	/* LILVO S: like the original FunKey S: let the real BIOS boot the disc by itself */
++	SysPrintf("CheckCdrom: main program not found, leaving it to the BIOS\n");
++	if (CdromId[0] == '\0')
++		strcpy(CdromId, "SLUS99999");
++	if (Config.PsxAuto)
++		Config.PsxType = Config.PsxRegion == PSX_REGION_EU ? PSX_TYPE_PAL : PSX_TYPE_NTSC;
++	Apply_Hacks_Cdrom();
++	BuildPPFCache(NULL);
++	return 0;
++}
++
+ static int PSXGetFileType(FILE *f) {
+ 	unsigned long current;
+ 	u8 mybuf[2048];
+--- a/libpcsxcore/new_dynarec/assem_arm.h
++++ b/libpcsxcore/new_dynarec/assem_arm.h
+@@ -37,7 +37,7 @@
+ extern char *invc_ptr;
+ 
+ // note: max due to branch encoding: arm 32M, arm64 128M
+-#define TARGET_SIZE_2 24 // 2^24 = 16 megabytes
++#define TARGET_SIZE_2 23
+ 
+ struct tramp_insns
+ {

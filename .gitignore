@@ -1,0 +1,17 @@
+/build/
+*.o
+.DS_Store
+# never commit games, BIOS files, saves or card images
+*.gb
+*.gbc
+*.gba
+*.nes
+*.sfc
+*.smc
+*.iso
+*.cue
+*.chd
+*.pbp
+scph*.bin
+*.img
+*.srm

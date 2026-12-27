@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * FunKey S（Allwinner V3s，64 MB）—— LILVO S 系统用的设备树（主线 Linux 6.18）
+ *
+ * 引脚对过两处：FunKey-S-Hardware 的 KiCAD 网表（FunKey.net，Rev.E）和 FunKey-OS 4.14 内核的
+ * sun8i-v3s-funkey.dts。和 LILVO DS Micro 同一个做法：I2C 上的芯片都**不绑内核驱动**，由用户态程序读写。
+ *
+ *   UART0  PB8 (TX) / PB9 (RX)   调试串口焊盘 J1，115200
+ *   SD 卡  PF0–PF5，没有插卡检测
+ *   USB    只做从机（micro-USB），不接 ID 检测
+ *   I2C0   PB6 (SCL) / PB7 (SDA)：AXP209 @0x34、PCAL6416 @0x20（部分批次是 PCAL9539A @0x76）
+ *          - AXP209 的稳压器是整机供电，不能让内核稳压器框架碰它
+ *          - PCAL6416 的 P1_2 接 N_OE（磁簧开关 + AXP209 N_OE），P0_5 接整机 ~RESET：
+ *            这两个脚**绝不能配成输出**
+ *   屏     ST7789V 240x240，SPI0：PC1 (CLK) / PC2 (CS) / PC3 (MOSI)，走 spidev
+ *          PC0 = RS（数据/命令，注意它本来是 SPI0 的 MISO 脚，这里当普通 GPIO）
+ *          PB2 = LCD_RESET（10k 上拉），PB1 = TE
+ *   背光   PB4（PWM0）→ P 沟道 MOS 管栅极，栅极有下拉：脚悬空或拉低 = 背光亮，拉高 = 背光灭
+ *   按键中断 PB3（~KEY_IRQ），电源芯片中断 PB5（~PMU_IRQ）
+ *   功放   PF6（~PA_SHDN，板上下拉 = 静音）
+ * 13（2026-12-26）：加了背光调光（pwm-backlight，/sys/class/backlight/backlight/brightness，0–10）和声音（codec + 功放开关 PF6）。
+ *   写法参照主线里的 sun8i-v3s-anbernic-rg-nano.dts（同样是 V3s + AXP209 + PCAL6416 + ST7789 的翻盖小掌机，引脚几乎一样）。
+ *   屏用 SPI 模式 3（真机实测，模式 0 初始化无效）；按键 X = P1_3、A = P1_4、Y = P1_5、B = P1_6（真机实测，和 FunKey 网表上的名字相反）。
+ */
+
+/dts-v1/;
+#include "sun8i-v3s.dtsi"
+#include "sunxi-common-regulators.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	model = "FunKey S (LILVO S)";
+	compatible = "lilvo,funkey-s", "allwinner,sun8i-v3s";
+
+	aliases {
+		serial0 = &uart0;
+		spi0 = &spi0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	/* 背光：PB4 = PWM0，经 P 沟道 MOS 管，所以极性反相（最后一个 1）。11 档：0 = 灭，10 = 最亮 */
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		pwms = <&pwm 0 40000 1>;
+		brightness-levels = <0 2 4 8 14 21 32 46 60 80 100>;
+		default-brightness-level = <10>;	/* 18：通电时背光本来就亮（硬件默认），一路不关，到显示服务把屏初始化好再换成玩家设的亮度 */
+		power-supply = <&reg_vcc5v0>;
+	};
+};
+
+&codec {
+	allwinner,audio-routing = "Speaker", "HP",
+				  "MIC1", "Mic",
+				  "Mic", "HBIAS";
+	allwinner,pa-gpios = <&pio 5 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>;	/* PF6：功放开关 */
+	status = "okay";
+};
+
+&codec_analog {
+	status = "okay";
+};
+
+&pwm {
+	pinctrl-0 = <&pwm0_pin>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&pio {
+	lilvo_spi0_pins: lilvo-spi0-pins {
+		pins = "PC1", "PC2", "PC3";
+		function = "spi0";
+	};
+};
+
+&mmc0 {
+	broken-cd;
+	bus-width = <4>;
+	vmmc-supply = <&reg_vcc3v3>;
+	status = "okay";
+};
+
+&uart0 {
+	pinctrl-0 = <&uart0_pb_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&i2c0 {
+	status = "okay";
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&lilvo_spi0_pins>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	spidev@0 {
+		compatible = "rohm,dh2228fv";	/* spidev 只认白名单 compatible，借用（和 DS Micro 一样） */
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+	};
+};
+
+&usb_otg {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&usbphy {
+	status = "okay";
+};

@@ -1,0 +1,6 @@
+  LILVO S —— FunKey S 上的 LILVO 系统（主线 Linux）
+  浏览器打开 http://lilvo-s.local 或 http://10.42.1.1   文件管理 + System update（网页升级）
+  lilvo_s_hw info        只读：电源芯片状态、电池电压、按键口（合盖 = P1_2）
+  lilvo_s_hw bootcount   开机计数（0 = 这次开机已标记成功）
+  fkds-info              系统信息
+  日志：/var/lib/fkds/logs/  （hwinit.txt、boot-info.txt、dmesg.txt、firstboot.txt）

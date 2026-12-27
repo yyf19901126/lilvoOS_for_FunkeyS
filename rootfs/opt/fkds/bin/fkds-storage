@@ -1,0 +1,140 @@
+#!/bin/sh
+# fkds-storage —— SD 卡存储管理（2026-10-24，更新包 30；31：p3 改 exFAT；33：去掉 U 盘模式）
+#
+# 分区（30 起）：
+#   p1  FAT  "FKDS-BOOT"   只放开机文件（zImage / dtb / extlinux）。平时不挂载、不给电脑，所以不会被写坏
+#   p2  ext4               Linux 系统；/var/lib/fkds 放设置、时钟、音量、亮度、日志（ext4 有日志，断电不坏）
+#   p3  exFAT "LILVO S"    游戏、存档、封面、BIOS（挂在 /boot/fkds，路径和以前一样）
+#       31 起是 exFAT（64 GB 以上 SD 卡的标准格式；电脑挂载快、文件名不分大小写、单个文件没有 4 GB 上限）。
+#   还没建 p3（或没迁移完）时照旧用 p1，和 30 之前一样。
+#
+# 防 FAT 损坏（参考 FunKey S，再多做几步）：
+#   - 开机挂载前看"没正常卸载"标记（Linux 脏位 + Windows/macOS 的 FAT[1] 位）或上次运行时内核报过 FAT 错误，有就先 fsck.fat -a 修好
+#   - errors=continue：出错不变只读（用户自己修不了只读）；错误记下来，下次开机修
+#   - 关机前（启动器断电 / reboot / poweroff）sync 后改成只读挂载，脏标记清掉
+#   - 频繁写的小文件（时钟每 5 分钟、音量、亮度、设置）放 ext4
+#   33：U 盘模式（usb-on / usb-off）去掉了——这块板子的 USB 在 U 盘模式下会丢包、每隔一阵卡 30 秒（详见项目文档 系统 12），
+#       以后改做走网卡的网页文件管理。
+#
+# 用法：
+#   fkds-storage boot        开机挂载（rcS 调）
+#   fkds-storage off         关机前：记下 FAT 错误、改只读
+#   fkds-storage on          改回可写（断电没成功时启动器调）
+#   fkds-storage status      看现在用的哪个分区、脏标记
+#   fkds-storage bootpart    把 p1（开机文件）挂到 /run/fkds/bootpart，更新内核用；bootpart-off 卸载
+#   fkds-storage use-p1      回退：下次开机重新用 p1 放游戏（p3 不动）
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+BB=/opt/fkds/bin/busybox
+S=/var/lib/fkds; LOG=$S/logs/storage.txt
+P1=/dev/mmcblk0p1; P3=/dev/mmcblk0p3
+MNT=/boot/fkds
+OPTS=rw,noatime,umask=000,utf8,errors=continue
+XOPTS=rw,noatime,umask=000,iocharset=utf8,errors=continue
+mkdir -p $S/lilvo $S/logs /run/fkds $MNT 2>/dev/null
+
+T(){ read u x < /proc/uptime; echo "$u $*" >> /run/boot-trace; }
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> $LOG; echo "fkds-storage: $*" >&2; }
+data_dev() { if [ -f /run/fkds/storage-dev ]; then cat /run/fkds/storage-dev; elif [ -f $S/storage-p3 ] && [ -b $P3 ]; then echo $P3; else echo $P1; fi; }
+mounted() { grep -q " $MNT " /proc/mounts; }
+
+fstype() { fkds_storage type $1 2>/dev/null; }
+# 修：按格式调 fsck.fat / fsck.exfat
+repair() {
+  case "$(fstype $1)" in
+    exfat) fsck.exfat -y $1 >> $LOG 2>&1 ;;
+    *) fsck.fat -a -w $1 >> $LOG 2>&1 ;;
+  esac
+}
+# 检查 / 修复：$1 = 分区。返回 0 = 本来就干净，1 = 修过（或修不好）
+check() {
+  D=$1; need=""
+  fkds_storage dirty $D 2>> $LOG; dr=$?
+  [ $dr = 1 ] && need="dirty flag"
+  [ $dr = 2 ] && { log "check $D: not readable as FAT / exFAT"; return 1; }
+  [ -f $S/fat-check ] && need="${need:+$need, }FAT errors last time"
+  [ -z "$need" ] && return 0
+  log "check $D ($(fstype $D)): $need -> repair"
+  t0=$(date +%s)
+  repair $D; fr=$?
+  log "fsck exit $fr ($(( $(date +%s) - t0 )) s)"
+  rm -f $S/fat-check; sync
+  return 1
+}
+do_mount() {
+  D=$1
+  if [ "$(fstype $D)" = exfat ]; then $BB mount -t exfat -o $XOPTS $D $MNT 2>> $LOG; else $BB mount -t vfat -o $OPTS $D $MNT 2>> $LOG; fi
+}
+fat_errors() {
+  # 内核报过 FAT 错误（"not properly unmounted" 只是提示，不算）→ 记下，下次开机 fsck
+  if $BB dmesg 2>/dev/null | grep -E "(FAT-fs|exFAT-fs) \(mmcblk0p" | grep -v "not properly unmounted" | grep -qiE "error|corrupt|invalid|deleting|beyond|bogus"; then
+    [ -f $S/fat-check ] || { touch $S/fat-check; log "kernel reported FAT errors -> fsck on next boot"; }
+  fi
+}
+
+case "$1" in
+boot)
+  D=$P1
+  if [ -f $S/storage-p3 ]; then
+    if [ -b $P3 ]; then D=$P3; else log "boot: storage-p3 set but $P3 missing, using $P1"; fi
+  fi
+  T st:begin
+  check $D
+  T st:checked
+  if ! do_mount $D; then
+    log "boot: mount $D failed"
+    if [ $D = $P3 ]; then repair $D; do_mount $D || { log "boot: $P3 still not mountable, falling back to $P1"; D=$P1; check $D; do_mount $D || log "boot: $P1 mount failed too"; }; fi
+  fi
+  T st:mounted
+  echo $D > /run/fkds/storage-dev
+  # 39：上传到一半断电 / 复位留下的临时文件
+  # 39：大量写卡时别让读卡的程序（看门狗、启动器、显示服务）等太久：BFQ 调度（读优先），待写数据最多 8 MB
+  T st:cleanup-done
+  for q in /sys/block/mmcblk0/queue/scheduler; do grep -q bfq $q 2>/dev/null && echo bfq > $q; done
+  T st:scheduler-set
+  echo $((8 << 20)) > /proc/sys/vm/dirty_bytes 2>/dev/null; echo $((2 << 20)) > /proc/sys/vm/dirty_background_bytes 2>/dev/null   # 40：按 128 MB 内存定
+  # 30 之前设置放在卡上：第一次开机搬到 ext4
+  T st:dirty-limits-set
+  for f in clock volume brightness settings.txt; do
+    [ -f $S/lilvo/$f ] || { [ -f $MNT/lilvo/$f ] && cp $MNT/lilvo/$f $S/lilvo/$f; }
+  done
+  # 显示 / 声音服务先看 /run 里的值（它们不知道 ext4 的位置）
+  for f in volume brightness; do [ -f $S/lilvo/$f ] && cp $S/lilvo/$f /run/fkds/$f; done
+  T st:settings-copied
+  chmod 666 /run/fkds/volume /run/fkds/brightness 2>/dev/null
+  ;;
+off)
+  sync
+  fat_errors
+  if mounted; then
+    if ! $BB mount -o remount,ro $MNT 2>/dev/null; then
+      # 有程序开着文件写（比如合盖时游戏还在跑，存档已经存完）：停掉再试
+      for p in drastic fkds_retro_gba fkds_retro_gb fkds_retro_ps1; do $BB killall -9 $p 2>/dev/null; done
+      sleep 0.3; sync
+      $BB mount -o remount,ro $MNT 2>/dev/null && log "off: read-only (after stopping the game)" || log "off: could not make $MNT read-only"
+    fi
+  fi
+  sync
+  ;;
+on)
+  mounted && $BB mount -o remount,rw $MNT 2>/dev/null
+  ;;
+status)
+  echo "data partition: $(data_dev)  (p3 marker: $([ -f $S/storage-p3 ] && echo yes || echo no))"
+  grep " $MNT " /proc/mounts || echo "$MNT not mounted"
+  for p in $P1 $P3; do [ -b $p ] && { fkds_storage dirty $p 2>&1 >/dev/null; echo "$p dirty-check exit $?"; }; done
+  ;;
+bootpart)
+  [ "$(data_dev)" = $P1 ] && { echo $MNT; exit 0; }
+  mkdir -p /run/fkds/bootpart
+  grep -q " /run/fkds/bootpart " /proc/mounts || { check $P1; $BB mount -t vfat -o $OPTS $P1 /run/fkds/bootpart || exit 1; }
+  echo /run/fkds/bootpart
+  ;;
+bootpart-off)
+  sync; grep -q " /run/fkds/bootpart " /proc/mounts && $BB umount /run/fkds/bootpart
+  ;;
+use-p1)
+  rm -f $S/storage-p3; sync; echo "next boot: games from $P1 again ($P3 left as it is)"
+  ;;
+*) echo "usage: fkds-storage boot|off|on|status|bootpart|bootpart-off|use-p1"; exit 2 ;;
+esac
+exit 0

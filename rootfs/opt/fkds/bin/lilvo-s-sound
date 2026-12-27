@@ -1,0 +1,24 @@
+#!/bin/sh
+# lilvo-s-sound init|show —— LILVO S 的声卡混音器（14；17 改成一次设完，开机少起 7 个进程）
+#   V3s 内置声卡：DAC → 耳放输出 → 板上的功放（PF6 开关，内核在有声音播放时自动打开）→ 喇叭。
+#   这里只把通路打开、把两级硬件音量定在固定值（和 FunKey 原系统的出厂值接近）；玩家调的音量 0–10 是模拟器里的软件音量。
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+set1() { amixer -q cset name="$1" "$2" 2>&1 | head -n 2; }
+case "$1" in
+init)
+  i=0; while [ ! -e /dev/snd/controlC0 ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+  [ -e /dev/snd/controlC0 ] || { echo "no sound card"; exit 1; }
+  # 17：自己的小工具一次设好 5 项并读回核对；有一项没设上就用 amixer 再逐项设一遍（14 的做法）
+  if lilvo_s_mix; then echo "mixer OK"; else
+    echo "falling back to amixer"
+    set1 'Headphone Source Playback Route' DAC; set1 'DAC Playback Switch' on,on; set1 'DAC Playback Volume' 55
+    set1 'Headphone Playback Volume' 55; set1 'Headphone Playback Switch' on,on
+  fi
+  ;;
+show)
+  grep '\[' /proc/asound/cards 2>/dev/null | head -n 1
+  amixer contents 2>&1 | grep -A2 -E "name='(Headphone|DAC) " | grep -E "name=|: values" | sed 's/^ *//' | paste - - | cut -c1-110
+  ;;
+*) echo "usage: lilvo-s-sound init|show"; exit 2 ;;
+esac
+exit 0

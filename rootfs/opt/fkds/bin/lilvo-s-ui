@@ -1,0 +1,49 @@
+#!/bin/sh
+# lilvo-s-ui start|stop|report —— LILVO S 的界面：显示服务 lilvo_s_dispd + 启动器 lilvo_s（更新包 13）
+#   start   开机脚本调。两个程序各有一个看护循环，意外退出 1 秒后重新起；日志在 /run/fkds/s-dispd.log、s-launcher.log
+#   stop    停掉（关机时、或要手动跑 lilvo_s_lcd 测屏时）
+#   report  打印一份自检：版本、用的哪个内核、背光、声卡、进程、两份日志、电池、混音器、上一局游戏的日志（14）
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+BB=/opt/fkds/bin/busybox
+export TZ=${FKDS_TZ:-CST-8}      # 16：时区（和 DS Micro 一样默认北京 / 新加坡时间），存档时间、带时钟的游戏用
+keep() {  # keep <程序> <日志>：看护循环
+  ( while [ ! -f /run/fkds/s-ui.stop ]; do
+      "$1" >> "$2" 2>&1
+      [ -f /run/fkds/s-ui.stop ] && break
+      echo "$1 exited ($?), restarting" >> "$2"
+      # 日志别无限长
+      [ "$(wc -c < "$2")" -gt 200000 ] && : > "$2"
+      sleep 1
+    done ) < /dev/null > /dev/null 2>&1 &
+}
+case "$1" in
+start)
+  mkdir -p /run/fkds /var/lib/fkds/lilvo; rm -f /run/fkds/s-ui.stop
+  # 旧设备树（没有内核调光）：背光还是直接用引脚点亮
+  [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] || lilvo_s_hw bl 1 > /dev/null 2>&1
+  keep /opt/fkds/bin/lilvo_s_dispd /run/fkds/s-dispd.log
+  keep /opt/fkds/bin/lilvo_s /run/fkds/s-launcher.log
+  ;;
+stop)
+  touch /run/fkds/s-ui.stop
+  $BB killall lilvo_s lilvo_s_dispd 2>/dev/null
+  ;;
+report)
+  echo "version:   $(cat /opt/fkds/etc/version 2>/dev/null)"
+  echo "kernel:    $(grep -o 'lilvo.slot=[a-z]*' /proc/cmdline)  boot count $(lilvo_s_hw bootcount 2>/dev/null)"
+  echo "backlight: $(ls /sys/class/backlight 2>/dev/null | tr '\n' ' ')level $(cat /sys/class/backlight/*/brightness 2>/dev/null) (saved $(cat /var/lib/fkds/lilvo/brightness 2>/dev/null))"
+  echo "sound:     $(grep '\[' /proc/asound/cards 2>/dev/null | head -1)"
+  echo "clock:     $(date "+%Y-%m-%d %H:%M:%S")  $(grep -m1 clock /run/fkds/keyd.log 2>/dev/null)"
+  echo "running:   dispd $($BB pidof lilvo_s_dispd)  launcher $($BB pidof lilvo_s)  keyd $($BB pidof lilvo_s_keyd)"
+  echo "memory:    $(grep -E 'MemAvailable' /proc/meminfo | tr -s ' ')"
+  echo "--- boot times (seconds; screen / storage / list / game count from kernel start)"; echo "now: $(cat /run/fkds/s-bt 2>/dev/null)"; tail -n 8 /var/lib/fkds/logs/s-boot-times.txt 2>/dev/null
+  echo "--- battery";  cat /run/fkds/battery 2>/dev/null
+  echo "--- display service"; tail -n 12 /run/fkds/s-dispd.log 2>/dev/null
+  echo "--- launcher"; tail -n 20 /run/fkds/s-launcher.log 2>/dev/null
+  echo "--- sound mixer"; cat /run/fkds/s-sound.log 2>/dev/null; lilvo-s-sound show
+  echo "--- last game"; cat /var/lib/fkds/logs/s-emu.txt 2>/dev/null
+  echo "--- kernel (pwm / backlight / sound)"; dmesg | grep -i -E 'pwm|backlight|codec|asoc|spidev' | tail -n 12
+  ;;
+*) echo "usage: lilvo-s-ui start|stop|report"; exit 2 ;;
+esac
+exit 0

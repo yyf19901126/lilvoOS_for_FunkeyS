@@ -1,0 +1,61 @@
+#!/bin/sh
+# OTG 口（板上标 OTG 的 USB-C）做成复合设备：ECM 网卡 + ACM 串口
+#   LILVO S 是 10.42.1.1，电脑自动拿到 10.42.1.2（板上跑 udhcpd）
+BB=/opt/fkds/bin/busybox
+G=/sys/kernel/config/usb_gadget/fkds
+# 104：网卡模式。默认 NCM（Mac、Windows 10/11、Linux、安卓都自带驱动；以前的 ECM Windows 不认）。
+#   /var/lib/fkds/usb-net 里写着 ecm 开头的字 → 用回 ECM。见下面"退路"。
+# LILVO S（FunKey S）：10.42.1.1，自己的 MAC / 序列号 / 名字（DS Micro 是 10.42.0.1）
+IP3=10.42.0; MACP=02:46:4b:44:53; SER=fkds0001; MFR="FunKey DS"; PROD="FunKey DS dev (MQ-Dual)"
+if grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null; then IP3=10.42.1; MACP=02:4c:56:53:00; SER=lilvos0001; MFR="LILVO"; PROD="LILVO S (FunKey S)"; fi
+NET=ncm; case "$(cat /var/lib/fkds/usb-net 2>/dev/null)" in ecm*) NET=ecm ;; esac
+case "$1" in
+start)
+    [ -d /sys/kernel/config/usb_gadget ] || { echo "gadget: configfs not available"; exit 1; }
+    UDC=$(ls /sys/class/udc 2>/dev/null | head -1)
+    [ -n "$UDC" ] || { echo "gadget: no UDC (OTG controller) found"; exit 1; }
+    mkdir -p $G && cd $G || exit 1
+    echo 0x1d6b > idVendor; echo 0x0104 > idProduct; echo 0x0104 > bcdDevice; echo 0x0200 > bcdUSB
+    echo 0xEF > bDeviceClass; echo 0x02 > bDeviceSubClass; echo 0x01 > bDeviceProtocol
+    mkdir -p strings/0x409
+    echo "$SER" > strings/0x409/serialnumber; echo "$MFR" > strings/0x409/manufacturer; echo "$PROD" > strings/0x409/product
+    mkdir -p configs/c.1/strings/0x409; echo "$NET+ACM" > configs/c.1/strings/0x409/configuration; echo 250 > configs/c.1/MaxPower
+    mkdir -p functions/$NET.usb0 functions/acm.GS0
+    echo "$MACP:01" > functions/$NET.usb0/dev_addr
+    echo "$MACP:02" > functions/$NET.usb0/host_addr
+    ln -sf $G/functions/$NET.usb0 configs/c.1/ 2>/dev/null
+    ln -sf $G/functions/acm.GS0 configs/c.1/ 2>/dev/null
+    # 104：Windows 10 靠这组"微软系统描述符"给 NCM 网卡自动装自带驱动（Windows 11、Mac、Linux 不需要，也不受影响）
+    if [ "$NET" = ncm ] && [ -d functions/ncm.usb0/os_desc/interface.ncm ]; then
+        echo WINNCM > functions/ncm.usb0/os_desc/interface.ncm/compatible_id 2>/dev/null
+        echo 0xcd > os_desc/b_vendor_code 2>/dev/null; echo MSFT100 > os_desc/qw_sign 2>/dev/null; echo 1 > os_desc/use 2>/dev/null
+        [ -e os_desc/c.1 ] || ln -s $G/configs/c.1 os_desc/ 2>/dev/null
+    fi
+    # 104：退路（不靠 USB）。把卡插到电脑上，在叫 LILVO S 的盘根目录放一个 usb-ecm.txt：
+    #   开机一次（这次还是 NCM）→ 再重启一次起用 ECM。删掉这个文件，同样开机一次、再重启一次，回到 NCM。
+    #   串口里手工 echo ecm > /var/lib/fkds/usb-net 也行（这样写的不会被下面自动改回去）。
+    ( i=0; while [ ! -e /run/fkds/storage-ready ] && [ $i -lt 90 ]; do sleep 1; i=$((i+1)); done
+      [ -e /run/fkds/storage-ready ] || exit 0
+      F=/var/lib/fkds/usb-net; C=$(cat $F 2>/dev/null)
+      if [ -e /boot/fkds/usb-ecm.txt ]; then [ "$C" = ecm-card ] || { echo ecm-card > $F; sync; }
+      elif [ "$C" = ecm-card ]; then rm -f $F; sync; fi ) > /dev/null 2>&1 &
+    echo "$UDC" > UDC
+    sleep 1
+    IF=$(cat functions/$NET.usb0/ifname 2>/dev/null); [ -n "$IF" ] || IF=usb0
+    $BB ifconfig $IF $IP3.1 netmask 255.255.255.0 up
+    mkdir -p /var/lib/misc; touch /var/lib/misc/udhcpd.leases
+    cat > /run/udhcpd.conf <<EOC
+start $IP3.2
+end $IP3.2
+interface $IF
+max_leases 1
+option subnet 255.255.255.0
+option lease 86400
+EOC
+    $BB udhcpd /run/udhcpd.conf
+    echo "gadget: $IF $IP3.1 up on $UDC"
+    ;;
+stop)
+    [ -d $G ] && echo "" > $G/UDC
+    ;;
+esac

@@ -1,0 +1,12 @@
+# name  repository                                              commit                                    licence
+gba     https://github.com/libretro/gpsp                        5819380c2ffb0900219d700a382ee68c464ebb99  GPL-2.0
+gb      https://github.com/libretro/gambatte-libretro           7809bb68ee96c3e6c74e9d9c4c8bb09aa7c6801d  GPL-2.0
+nes     https://github.com/libretro/libretro-fceumm             ac0d00a7fc01166f84c7bac01d1084ebfd2b865e  GPL-2.0
+pce     https://github.com/libretro/beetle-pce-fast-libretro    4eee99c451f85ebe66d1591de88b892015b23059  GPL-2.0
+ngp     https://github.com/libretro/beetle-ngp-libretro         a50d5ac288a81f2104ddf43195a4efdd15c72227  GPL-2.0
+ws      https://github.com/libretro/beetle-wswan-libretro       4b01295838ea89e3f1355bbe4cb5cf98aa6108cd  GPL-2.0
+lynx    https://github.com/libretro/libretro-handy              bc55d462f0b2d6b073ea93dc552ebd73cec60fd1  Zlib
+sms     https://github.com/drhelius/Gearsystem                  400ba5a521fde4d443fe23e06c66ef5c2fc21795  GPL-3.0
+ps1     https://github.com/libretro/pcsx_rearmed                c8816799b50388e61cfe237fe2cdbb7d8175f20a  GPL-2.0
+snes    https://github.com/libretro/snes9x2005                  a79dfe9047e7fec58808aefe48ad2bf499c7af11  non-commercial
+md      https://github.com/libretro/picodrive                   dbdec263599e9aed2a845899ee7e2c32ee74ef0c  non-commercial

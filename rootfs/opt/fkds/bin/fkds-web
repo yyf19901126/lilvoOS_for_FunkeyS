@@ -1,0 +1,31 @@
+#!/bin/sh
+# 更新包 55：网页服务按需开关（Settings > Game Manager 打开时开，关掉页面时关）
+#   on：先清网页上传留下的临时文件（上传到一半断电 / 复位），再起 fkds_webd（80 端口）和 fkds_mdns（lilvo.local）
+#   off：关掉两者。status：on / off
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+BB=/opt/fkds/bin/busybox
+MNT=/boot/fkds
+case "$1" in
+on)
+  rm -f /run/fkds/web-ready
+  if ! $BB pidof fkds_webd > /dev/null; then
+    rm -f "${MNT:?}"/.upload-*.part "${MNT:?}"/.restore.zip.part "${MNT:?}"/roms/*/.upload-*.part "${MNT:?}"/bios/.upload-*.part "${MNT:?}"/saves/.upload-*.part "${MNT:?}"/lilvo/states/.upload-*.part 2>/dev/null
+    /opt/fkds/bin/fkds_webd 80 < /dev/null > /dev/null 2>> /run/fkds/webd.log &
+  fi
+  MDNS=lilvo; grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null && MDNS=lilvo-s
+  $BB pidof fkds_mdns > /dev/null || { /opt/fkds/bin/fkds_mdns $MDNS < /dev/null > /dev/null 2>> /run/fkds/mdns.log & }
+  sleep 0.3
+  touch /run/fkds/web-ready
+  ;;
+off)
+  rm -f /run/fkds/web-ready
+  $BB killall fkds_webd fkds_mdns 2> /dev/null
+  ;;
+status)
+  if $BB pidof fkds_webd > /dev/null; then echo on; else echo off; fi
+  ;;
+*)
+  echo "usage: fkds-web on|off|status"; exit 2
+  ;;
+esac
+exit 0

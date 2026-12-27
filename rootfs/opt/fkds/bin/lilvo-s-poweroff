@@ -1,0 +1,25 @@
+#!/bin/sh
+# lilvo-s-poweroff —— LILVO S 关机：先黑屏（马上有反应）→ 让游戏存好电池存档退出 → 写盘 → 收回游戏分区 → 系统分区改只读 → AXP209 断电。
+#   之后按 MENU（电源键）或合盖再开就能开机。合盖触发时硬件 3 秒内会硬断电，所以每一步都不久等。
+#   14：游戏在跑时先给它发退出信号（它收到信号会把电池存档写卡）。
+#   15：模拟器收到信号还会把当前状态存到系统分区并留一个"接着玩"的记号，下次开机直接回到游戏里；最多等它 2 秒。
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+touch /run/fkds/s-ui.stop
+for b in /sys/class/backlight/*/brightness; do [ -f "$b" ] && echo 0 > "$b"; done
+if [ -f /run/fkds/s-emu.pid ]; then
+  p=$(cat /run/fkds/s-emu.pid 2>/dev/null)
+  if [ -n "$p" ] && [ -d /proc/$p ]; then
+    kill -TERM $p 2>/dev/null
+    i=0; while [ -d /proc/$p ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done
+  fi
+fi
+t=$(date +%s); [ "$t" -gt 1767225600 ] && echo "$t" > /var/lib/fkds/lilvo/clock      # 16：时间存一份（平时 RTC 自己走，电池拔过时用它兜底）
+# 18：刚开机几秒就合盖 / 关机时，自检还没得出结论——正常关机不算"没开成功"，免得连着三次误退回旧内核
+[ -f /run/fkds/bootok.log ] || lilvo_s_hw bootok > /dev/null 2>&1
+killall lilvo_s lilvo_s_dispd lilvo_s_lcd 2>/dev/null
+lilvo_s_hw bl 0 2>/dev/null
+sync
+fkds-storage off 2>/dev/null
+sync
+mount -o remount,ro / 2>/dev/null
+exec lilvo_s_hw poweroff

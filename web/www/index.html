@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lilvo · FunKey S · Games</title>
+<script src="/fm/lang.js"></script><script src="/zh.js"></script>
+<style>
+@font-face { font-family: Nunito; font-weight: 400; src: url(/fonts/nunito-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 700; src: url(/fonts/nunito-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 800; src: url(/fonts/nunito-latin-800-normal.woff2) format("woff2"); }
+:root { --bg:#0E0F12; --surf:#1A1C21; --surf2:#14161A; --line:#2A2D35; --line2:#3A3D47; --text:#F3F1EC; --muted:#A3A3AC; --dim:#8A8B94; --acc:#FF8A3D; --accfg:#1A0E05; --ok:#7FD89A; --bad:#FF8C8C; --red:#E5484D; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 Nunito, -apple-system, "PingFang SC", "Hiragino Sans", "Microsoft YaHei", sans-serif; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .4; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.logo { font-weight: 800; font-size: 22px; letter-spacing: .5px; }
+.sub { color: var(--muted); font-size: 14px; }
+.guide { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 36px; border-radius: 10px; border: 1px solid var(--line2); color: var(--text); font-weight: 800; font-size: 14px; text-decoration: none; }
+.guide:hover { border-color: var(--acc); color: var(--acc); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.pill.ok { background: #16261C; color: var(--ok); }
+.pill.off { background: #2B1A1A; color: var(--bad); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.space { display: flex; flex-direction: column; gap: 4px; min-width: 200px; margin-left: auto; }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > div { height: 6px; background: var(--acc); width: 0; transition: width .2s; }
+.wrap { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; max-width: 1280px; margin: 0 auto; }
+nav { flex: 1 1 200px; max-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+.navh { font-size: 12px; font-weight: 800; color: var(--acc); letter-spacing: 1px; padding: 0 12px 8px; }
+.plat { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; min-height: 44px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font-weight: 700; text-align: left; }
+.plat:hover { background: var(--surf); }
+.plat.on { background: var(--acc); color: var(--accfg); }
+.plat span:last-child { opacity: .8; font-size: 13px; }
+.note { margin: 12px 12px 0; font-size: 12px; color: var(--dim); }
+main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.tabs { display: flex; gap: 8px; }
+.tab { padding: 10px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font-weight: 800; }
+.tab.on { border-color: var(--text); background: var(--text); color: var(--bg); }
+.banner { padding: 12px 16px; border-radius: 12px; background: #2B2418; color: #FFCFA8; font-weight: 700; }
+.drop { border: 2px dashed var(--line2); border-radius: 14px; padding: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px; background: var(--surf2); }
+.drop.over { border-color: var(--acc); background: #1E1813; }
+.drop .t { flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.drop b { font-size: 17px; font-weight: 800; }
+.btn { padding: 12px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font-weight: 700; }
+.btn.pri { border: 0; background: var(--acc); color: var(--accfg); font-weight: 800; }
+.btn.red { border: 0; background: var(--red); color: #fff; font-weight: 800; }
+.btn.sm { padding: 8px 12px; min-height: 36px; }
+.card { background: var(--surf); border-radius: 14px; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.up { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.up .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up .s { font-size: 13px; font-weight: 800; }
+.up .d { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up .bar { grid-column: 1 / -1; height: 4px; }
+.st-ok { color: var(--ok); } .st-run { color: #FFB07A; } .st-wait { color: var(--muted); } .st-bad { color: var(--bad); }
+.listh { display: flex; align-items: baseline; gap: 12px; padding: 0 4px; }
+.listh b { font-size: 20px; font-weight: 800; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 16px; background: var(--surf); border-radius: 12px; }
+.cv { flex: none; width: 52px; height: 52px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 22px; color: var(--text); overflow: hidden; background: #3B4A63; }
+.cv img { width: 100%; height: 100%; object-fit: cover; }
+.cv img.icn { width: 75%; height: 75%; object-fit: contain; image-rendering: pixelated; }
+.cv.big { width: 120px; height: 120px; font-size: 48px; }
+.info { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.info .ti { font-weight: 800; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info .fi { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { padding: 3px 8px; border-radius: 6px; background: var(--line); font-size: 12px; font-weight: 800; }
+.meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 96px; }
+.meta span:last-child { color: var(--muted); font-size: 13px; }
+.acts { display: flex; gap: 6px; }
+.ib { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); display: grid; place-items: center; }
+.ib.del { border-color: #5A2A2A; color: var(--bad); }
+.row.bad { box-shadow: inset 3px 0 0 var(--bad); }
+.badge.bad { background: #2B1A1A; color: var(--bad); }
+.why { color: var(--bad); font-size: 13px; font-weight: 700; }
+.hint { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px 24px; border-radius: 14px; background: var(--surf2); border: 1px solid var(--line); }
+.hint b { font-size: 17px; font-weight: 800; }
+.pl { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font-weight: 700; text-align: left; }
+.pl:hover { border-color: var(--acc); }
+.pl small { font-weight: 700; font-size: 12px; }
+.bios { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px 16px; background: var(--surf); border-radius: 12px; }
+.bios .info { flex: 1 1 220px; }
+.st { font-size: 13px; font-weight: 800; min-width: 110px; }
+.sec { font-size: 13px; font-weight: 800; color: var(--acc); letter-spacing: 1px; margin-top: 8px; }
+.empty { padding: 32px; text-align: center; color: var(--muted); background: var(--surf); border-radius: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #23252B; color: var(--dim); }
+.chip.on { background: #2B2418; color: #FFB07A; }
+.svg { display: flex; flex-direction: column; gap: 0; background: var(--surf); border-radius: 12px; overflow: hidden; }
+.svg > .row { background: transparent; cursor: pointer; }
+.svg > .row:hover { background: #1F2127; }
+.chev { flex: none; width: 24px; height: 24px; color: var(--muted); transition: transform .15s; }
+.svg.open .chev { transform: rotate(90deg); }
+.svp { border-top: 1px solid var(--line); padding: 8px 16px 14px; display: flex; flex-direction: column; gap: 2px; }
+.si { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 0; border-bottom: 1px solid #22242A; }
+.si:last-child { border-bottom: 0; }
+.si .th { flex: none; width: 64px; height: 48px; border-radius: 6px; background: #24262C; display: grid; place-items: center; color: var(--dim); font-size: 11px; font-weight: 800; overflow: hidden; }
+.si .th img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.si .nm { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.si .nm b { font-size: 15px; }
+.si .nm span { color: var(--muted); font-size: 13px; }
+.si .bt { display: flex; gap: 6px; flex-wrap: wrap; }
+.old { padding: 2px 6px; border-radius: 5px; background: #2B2418; color: #FFB07A; font-size: 11px; font-weight: 800; margin-left: 6px; }
+.svh { margin-top: 10px; font-size: 12px; font-weight: 800; color: var(--acc); letter-spacing: 1px; }
+.warn { padding: 10px 12px; border-radius: 10px; background: #2B2418; color: #FFCFA8; font-size: 14px; }
+.when { color: var(--muted); font-size: 13px; min-width: 120px; text-align: right; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 700; max-width: calc(100% - 32px); }
+.toast.bad { background: var(--bad); }
+.modal { position: fixed; inset: 0; background: rgba(5, 6, 8, .72); display: grid; place-items: center; padding: 16px; }
+.dlg { width: 100%; max-width: 480px; background: var(--surf); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.dlg h2 { margin: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.dlg p { margin: 0; color: var(--muted); font-size: 14px; }
+.dlg input[type=text] { padding: 12px 14px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--text); font-size: 16px; width: 100%; }
+.dlg label.ck { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.dlg input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--acc); }
+.dlg input[type=radio] { width: 20px; height: 20px; accent-color: var(--acc); flex: none; }
+.dlg label.nmo > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dlg label.nmo .nmv { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.dlg .btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.err { color: var(--bad); font-size: 14px; font-weight: 700; }
+.hide { display: none !important; }
+@media (max-width: 640px) { .svg > .row .when { display: none; } header, .wrap { padding: 16px; } nav { max-width: none; } .meta { align-items: flex-start; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">lilvo</span><span class="sub">FunKey S</span>
+  <span id="conn" class="pill ok"><span class="dot"></span><span>Connected over USB</span></span>
+  <a class="guide" href="/guide.html" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>User guide</a>
+  <div class="space"><span id="spaceT" class="sub">SD card</span><div class="bar"><div id="spaceB"></div></div></div>
+</header>
+<div class="wrap">
+  <nav aria-label="Systems">
+    <span class="navh">SYSTEMS</span>
+    <div id="plats"></div>
+    <p class="note">Only systems the console can play are listed.</p>
+    <span class="navh" style="margin-top:20px">CONSOLE</span>
+    <div>
+    <button class="plat" id="tabP"><span>Battery</span><span id="navBat"></span></button>
+    <button class="plat" id="tabU"><span>System update</span><span id="navVer"></span></button>
+    <button class="plat" id="tabC"><span>Settings</span><span id="navClk"></span></button>
+    </div>
+  </nav>
+  <main>
+    <div class="tabs" role="tablist" id="tabs">
+      <button class="tab on" id="tabG" role="tab">Games</button>
+      <button class="tab" id="tabS" role="tab">Saves</button>
+      <button class="tab" id="tabB" role="tab">BIOS</button>
+    </div>
+    <div id="busy" class="banner hide">A game is running on the console. Renaming, deleting and restoring saves are paused until you quit it.</div>
+
+    <section id="pageG">
+      <div id="hintAll" class="hint">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <div class="t" style="flex:1 1 280px;display:flex;flex-direction:column;gap:4px"><b>Pick a system to add games</b><span class="sub">Choose a system on the left, then drop its games there. Each game goes into the system you picked.</span></div>
+      </div>
+      <div id="drop" class="drop">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <div class="t"><b id="dropT">Drop games here</b><span class="sub" id="dropS"></span><span class="sub" style="font-size:13px;color:var(--dim)">A PNG or JPG with the same name as a game becomes its cover.</span></div>
+        <button class="btn pri" id="pick">Choose files</button>
+        <input type="file" id="files" multiple class="hide">
+      </div>
+      <div id="ups" class="card hide" style="margin-top:20px">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b id="upT"></b><span id="upS" class="sub"></span><span style="flex:1"></span><button class="btn sm" id="upHide">Hide</button></div>
+        <div id="upList"></div>
+        <span class="sub" style="font-size:13px;color:var(--dim)">Keep Game Manager open on the console until every file is done.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:20px">
+        <div class="listh"><b id="listT">All games</b><span id="listN" class="sub"></span></div>
+        <div id="games" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </section>
+
+    <section id="pageS" class="hide" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+        <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:4px"><b style="font-size:20px">Saves</b><span class="sub">Click a game to download, replace or delete its game save, the 4 save slots and the auto save from quitting. Download all to keep a backup.</span></div>
+        <button class="btn" id="restoreBtn">Restore from backup</button>
+        <input type="file" id="restoreFile" accept=".zip,application/zip" class="hide">
+        <a class="btn pri" id="dlAll" href="/fm/saves.zip" style="text-decoration:none;display:inline-flex;align-items:center">Download all (zip)</a>
+      </div>
+      <div id="saves" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+    <section id="pageP" class="hide" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:20px">Battery</b>
+        <span class="sub">Live readings from the console and the battery history. Gaps in the chart are times the console was off; green is charging.</span></div>
+      <div class="card" id="bLive" style="display:flex;flex-direction:row;flex-wrap:wrap;gap:20px 28px;align-items:center;justify-content:flex-start"></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="flex:1 1 200px">Battery level</b>
+          <button class="btn sm" id="bR1">24 hours</button><button class="btn sm" id="bR7">7 days</button></div>
+        <div id="bChart"></div>
+        <span class="sub" id="bChartS" style="font-size:13px"></span>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:6px"><b>Logs</b><span class="sub" style="font-size:13px">One file per day, a row every 30 seconds while the console is on. Keeps 14 days.</span><div id="bLogs" style="display:flex;flex-direction:column;gap:2px"></div></div>
+    </section>
+    <section id="pageU" class="hide" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:20px">System update</b>
+        <span class="sub">Installed: <b id="sysVer" style="color:var(--text)">…</b></span></div>
+      <div id="udrop" class="drop">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+        <div class="t" style="flex:1 1 280px;display:flex;flex-direction:column;gap:4px"><b>Update the system</b><span class="sub">Drop an update package (.tgz) here, or choose it. The console checks it, installs it by itself, then asks you to power the console off and on again. Your games and saves are not touched.</span></div>
+        <button class="btn pri" id="upick">Choose package</button>
+        <input type="file" id="ufile" accept=".tgz,.gz,application/gzip" class="hide">
+      </div>
+      <div id="ustat" class="card hide">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b id="ustT"></b><span id="ustS" class="sub" style="flex:1 1 200px"></span><button class="btn pri hide" id="ureboot">Power off console</button></div>
+        <div class="bar hide" id="ubarW"><div id="ubar"></div></div>
+        <pre id="ulog" style="margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--muted);background:var(--surf2);border-radius:10px;padding:12px"></pre>
+      </div>
+      <div class="card"><b>Updates installed from this page</b><pre id="uhist" style="margin:0;white-space:pre-wrap;font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--muted)"></pre></div>
+    </section>
+    <section id="pageC" class="hide" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:20px">Settings</b>
+        <span class="sub">Console settings that are easier to change from a computer.</span></div>
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px"><b style="flex:1 1 160px">Clock</b><span class="sub" id="cTz" style="font-size:13px"></span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px 40px">
+          <div style="display:flex;flex-direction:column;gap:2px"><span class="sub" style="font-size:13px">Console</span><span id="cNow" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums">…</span></div>
+          <div style="display:flex;flex-direction:column;gap:2px"><span class="sub" style="font-size:13px">This computer</span><span id="cPc" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--muted)">…</span></div>
+        </div>
+        <span class="sub" id="cDiff"></span>
+        <label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;border-top:1px solid var(--line);padding-top:10px">
+          <input type="checkbox" id="cAuto" style="width:20px;height:20px;accent-color:var(--acc)">
+          <span style="display:flex;flex-direction:column;gap:2px"><b>Set automatically</b><span class="sub" style="font-size:13px">Every time this page opens, the console takes the time from this computer.</span></span>
+        </label>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:12px">
+          <span style="flex:1 1 200px;display:flex;flex-direction:column;gap:2px"><b>Set by hand</b><span class="sub" style="font-size:13px">Turns automatic setting off. Enter the time as it should show on the console.</span></span>
+          <input type="datetime-local" id="cIn" step="1" style="padding:10px 12px;min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font-size:16px;color-scheme:dark">
+          <button class="btn" id="cSet">Set time</button>
+          <button class="btn" id="cSync">Use this computer's time</button>
+        </div>
+        <span class="sub" id="cInfo" style="font-size:13px"></span>
+      </div>
+    </section>
+    <section id="pageB" class="hide" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+        <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:4px"><b style="font-size:20px" id="biosT">BIOS</b>
+          <span class="sub" id="biosS"></span></div>
+        <button class="btn pri" id="biosPick">Add BIOS file</button>
+        <input type="file" id="biosFile" multiple accept=".bin,.rom" class="hide">
+      </div>
+      <div id="bios" style="display:flex;flex-direction:column;gap:8px"></div>
+      <span class="sub" style="font-size:13px;color:var(--dim)" id="biosN"></span>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="modal hide"><div class="dlg" role="dialog" aria-modal="true" id="dlg"></div></div>
+<div id="toast" class="toast hide" role="status"></div>
+
+<script>
+"use strict";
+/* 24：语言跟掌机走。静态文字在这里一次翻完；动态文字在代码里过 L()（zh.js） */
+const LOC = window.LANG === "zh" ? "zh-CN" : undefined;
+if (window.LANG === "zh") {
+  document.documentElement.lang = "zh-CN"; document.title = L(document.title);
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const t = n.data.trim(); if (t && ZH[t]) n.data = n.data.replace(t, () => ZH[t]); }
+}
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "html") e.innerHTML = v; else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  return e;
+}
+const ICON = {
+  cover: '<svg width="20" height="20" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>',
+  rename: '<svg width="20" height="20" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  del: '<svg width="20" height="20" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>',
+  move: '<svg width="20" height="20" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"/><path d="M13 7l5 5-5 5"/><path d="M4 5v14"/></svg>',
+  dl: '<svg width="18" height="18" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>'
+};
+const COLORS = ["#3B4A63", "#5A5F6B", "#6B3A2E", "#2E4F6B", "#4B3B63", "#2E5A4A", "#63503B", "#5A2E4F", "#3B5A63"];
+let D = { games: [], plats: [], busy: false }, plat = "ALL", tab = "G", B = { files: [] };
+const ARCH = ["zip", "7z", "rar", "gz", "tar", "tgz", "xz", "bz2"];
+const pname = (id) => (D.plats.find((p) => p.id === id) || { name: id }).name;
+const pexts = (id) => ((D.plats.find((p) => p.id === id) || {}).ext || "").split(" ").filter(Boolean);
+function why(g) { const e = extOf(g.f); if (ARCH.includes(e)) return L("Compressed file - unzip it on your computer, then add the game inside");
+  if (!e) return L("No file ending - the console can't tell what this is"); return L("{0} can't play .{1} files. Move it to another system or delete it", pname(g.p), e); }
+const base = (f) => f.includes(".") ? f.slice(0, f.lastIndexOf(".")) : f;
+const extOf = (f) => f.includes(".") ? f.slice(f.lastIndexOf(".") + 1).toLowerCase() : "";
+const q = (o) => Object.entries(o).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+function size(n) { if (n < 1024) return n + " B"; if (n < 1048576) return (n / 1024).toFixed(0) + " KB"; if (n < 1073741824) return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB"; return (n / 1073741824).toFixed(1) + " GB"; }
+function play(s) { if (!s) return L("Not played yet"); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? L("{0} h {1} min", h, String(m).padStart(2, "0")) : L("{0} min", Math.max(1, m)); }
+function when(t) { if (!t) return ""; const d = new Date(t * 1000), n = new Date(); const day = 864e5; const dd = Math.floor((new Date(n.toDateString()) - new Date(d.toDateString())) / day);
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  if (d.getFullYear() < 2023) return ""; if (dd === 0) return L("Today") + " " + hm; if (dd === 1) return L("Yesterday") + " " + hm; return d.toLocaleDateString(LOC, { month: "short", day: "numeric" }); }
+function colorOf(f) { let x = 0; for (const c of f) x = (x * 31 + c.codePointAt(0)) >>> 0; return COLORS[x % COLORS.length]; }
+const dn = (g) => (g.title && !g.byfile) ? g.title : base(g.f);           /* 103：显示名 = NDS 自带标题，除非玩家在改名对话框里选了"文件名"（byfile）；别的平台都是文件名 */
+function cover(g, big) {
+  const box = h("div", { class: "cv" + (big ? " big" : ""), "aria-hidden": "true", style: "background:" + colorOf(g.f) });
+  const letter = () => { box.textContent = [...dn(g)][0] || "?"; };
+  const icon = () => { const im = h("img", { class: "icn", src: "/fm/icon?" + q({ p: g.p, f: g.f }), alt: "" }); im.onerror = letter; box.replaceChildren(im); box.style.background = "#E9E6DE"; };
+  if (g.cover) { const im = h("img", { src: "/fm/cover?" + q({ p: g.p, f: g.f, v: g.cv }), alt: "" }); im.onerror = () => { if (g.icon) icon(); else letter(); }; box.append(im); }
+  else if (g.icon) icon();
+  else letter();
+  return box;
+}
+let toastT;
+function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); clearTimeout(toastT); toastT = setTimeout(() => t.className = "toast hide", bad ? 4200 : 2400); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts); let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(LE(j.error) || L("Error {0}", r.status)); e.status = r.status; e.data = j; throw e; }
+  return j;
+}
+async function load() {
+  try { D = await api("/fm/list"); $("conn").className = "pill ok"; $("conn").lastChild.textContent = L("Connected over USB"); }
+  catch (e) { if (e.status === 403 && e.data.closed && !running) { location.reload(); return; } $("conn").className = "pill off"; $("conn").lastChild.textContent = L("Not connected"); return; }
+  if ((D.lang || "en") !== (window.LANG || "en") && !running) { location.reload(); return; }      /* 掌机上换了语言，页面跟着换 */
+  $("spaceT").textContent = L("SD card · {0} free of {1}", size(D.free), size(D.total));
+  $("spaceB").style.width = D.total ? (100 - D.free / D.total * 100).toFixed(1) + "%" : "0";
+  $("busy").classList.toggle("hide", !D.busy);
+  try { B = await api("/fm/bios"); } catch (e) {}
+  if (plat !== "ALL" && !D.plats.find((p) => p.id === plat)) plat = "ALL";
+  render();
+}
+function render() {
+  const P = [{ id: "ALL", name: L("All games") }, ...D.plats];
+  const con = tab === "P" || tab === "U" || tab === "C";            /* 80：电池 / 系统更新是主机自己的页，不在模拟器下面 */
+  $("tabs").classList.toggle("hide", con);
+  $("plats").replaceChildren(...P.map((p) => h("button", { class: "plat" + (p.id === plat && !con ? " on" : ""), onclick: () => { plat = p.id; if (con) tab = "G"; render(); } },
+    h("span", {}, p.name), h("span", {}, p.id === "ALL" ? D.games.length : D.games.filter((g) => g.p === p.id).length))));
+  if (tab === "B" && !BIOSP[plat]) tab = "G";                                     /* 只有用得到 BIOS 的平台才有 BIOS 页 */
+  $("tabB").classList.toggle("hide", !BIOSP[plat]);
+  for (const t of "GSBUPC") { $("tab" + t).classList.toggle("on", tab === t); $("page" + t).classList.toggle("hide", tab !== t); }
+  $("hintAll").classList.toggle("hide", plat !== "ALL"); $("drop").classList.toggle("hide", plat === "ALL");
+  if (plat !== "ALL") { $("dropT").textContent = L("Drop {0} games here", pname(plat));
+    $("dropS").textContent = L("Everything you add here goes into {0}. It plays .{1} files.", pname(plat), pexts(plat).join(" .")); }
+  renderBios();
+  const list = D.games.filter((g) => plat === "ALL" || g.p === plat);
+  $("listT").textContent = (P.find((p) => p.id === plat) || P[0]).name;
+  $("listN").textContent = list.length === 1 ? L("1 game") : L("{0} games", list.length);
+  $("games").replaceChildren(...(list.length ? list.map((g) => h("div", { class: "row" + (g.ok ? "" : " bad") },
+    cover(g),
+    h("div", { class: "info" }, h("span", { class: "ti" }, dn(g)), h("span", { class: "fi" }, g.byfile ? g.f + "  ·  " + g.title : g.f), g.ok ? null : h("span", { class: "why" }, why(g))),
+    g.ok ? h("span", { class: "badge" }, g.p) : h("span", { class: "badge bad" }, L("Can't play")),
+    h("div", { class: "meta" }, h("span", {}, size(g.size)), h("span", {}, g.ok ? play(g.play) : g.p)),
+    h("div", { class: "acts" },
+      g.ok ? h("button", { class: "ib", title: L("Change cover"), "aria-label": L("Change cover for {0}", base(g.f)), html: ICON.cover, onclick: () => dlgCover(g) }) : null,
+      g.ok ? h("button", { class: "ib", title: L("Rename"), "aria-label": L("Rename {0}", base(g.f)), html: ICON.rename, disabled: D.busy, onclick: () => dlgRename(g) }) : null,
+      D.plats.length > 1 ? h("button", { class: "ib", title: L("Move to another system"), "aria-label": L("Move {0} to another system", base(g.f)), html: ICON.move, disabled: D.busy, onclick: () => dlgMove(g) }) : null,
+      h("button", { class: "ib del", title: L("Delete"), "aria-label": L("Delete {0}", base(g.f)), html: ICON.del, disabled: D.busy, onclick: () => dlgDelete(g) }))))
+    : [h("div", { class: "empty" }, plat === "ALL" ? L("No games on the SD card yet. Pick a system on the left to add some.") : L("No games for this system yet. Drop some above."))]));
+  const nb = list.filter((g) => !g.ok).length;
+  $("listN").textContent += nb ? L(" · {0} can't play", nb) : "";
+  const sv = D.games.filter((g) => (plat === "ALL" || g.p === plat) && g.ok);
+  $("dlAll").classList.toggle("hide", !D.games.some((g) => g.gsave || g.slots));
+  $("restoreBtn").disabled = D.busy;
+  $("saves").replaceChildren(...(sv.length ? sv.map(saveGroup) : [h("div", { class: "empty" }, L("No games yet."))]));
+}
+
+/* ---------- dialogs ---------- */
+let lastFocus;
+function openDlg(...kids) { lastFocus = document.activeElement; $("dlg").replaceChildren(...kids.filter((k) => k)); $("modal").classList.remove("hide"); const f = $("dlg").querySelector("input[type=text], .btn.pri, .btn.red, .btn"); if (f) f.focus(); }
+function closeDlg() { $("modal").classList.add("hide"); $("dlg").replaceChildren(); if (lastFocus) lastFocus.focus(); }
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeDlg(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("modal").classList.contains("hide")) closeDlg(); });
+function savesText(g) { const n = [g.gsave ? L("game save") : null, ...[1, 2, 3, 4].filter((i) => g.slots >> i & 1).map((i) => L("slot {0}", i)), g.slots & 1 ? L("auto save") : null].filter(Boolean); return n.length ? n.join(", ") : L("none"); }
+
+function dlgRename(g) {
+  /* 103：NDS 游戏有两个名字（ROM 自带标题 g.title、文件名），在这里选机器上显示哪个；改文件名还是原来的做法 */
+  const two = !!g.title;
+  const inp = h("input", { type: "text", id: "rn", value: base(g.f), autocomplete: "off", spellcheck: "false" });
+  const rR = two ? h("input", { type: "radio", name: "nmsel", checked: !g.byfile }) : null;
+  const rF = two ? h("input", { type: "radio", name: "nmsel", checked: !!g.byfile }) : null;
+  const err = h("span", { class: "err" });
+  const go = async () => {
+    const to = inp.value.trim(); if (!to) { err.textContent = L("Type a name"); return; }
+    const ren = to !== base(g.f), sel = two && rF.checked !== !!g.byfile;
+    if (!ren && !sel) { closeDlg(); return; }
+    if (/[\/\\]/.test(to) || to.startsWith(".")) { err.textContent = L("Names can't contain / or \\ or start with a dot"); return; }
+    ok.disabled = true; err.textContent = "";
+    try {
+      let f = g.f;
+      if (ren) { const r = await api("/fm/rename?" + q({ p: g.p, f: g.f, to }), { method: "POST" }); if (r && r.f) f = r.f; }
+      if (sel) await api("/fm/showname?" + q({ p: g.p, f, use: rF.checked ? "file" : "rom" }), { method: "POST" });
+      closeDlg();
+      toast(ren ? L("Renamed - cover and saves came along") : rF.checked ? "The console now shows the file name" : "The console now shows the game's own title");
+      load();
+    } catch (e) { err.textContent = e.message; ok.disabled = false; if (two) load(); }
+  };
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  if (two) inp.addEventListener("input", () => { rF.checked = true; });
+  const ok = h("button", { class: "btn pri", onclick: go }, two ? L("Save") : L("Rename"));
+  if (two) openDlg(h("h2", {}, "Name"),
+    h("p", {}, "Pick the name the console shows for this game."),
+    h("label", { class: "ck nmo" }, rR, h("span", {}, h("b", {}, "Game's own title"), h("span", { class: "nmv" }, g.title))),
+    h("label", { class: "ck nmo" }, rF, h("span", {}, h("b", {}, "File name"), h("span", { class: "nmv" }, "the ." + extOf(g.f) + " ending stays"))),
+    inp,
+    h("p", {}, "Changing the file name also renames the cover and every save of this game (" + savesText(g) + "), so the game keeps its saves. The game's own title is built into the game and can't be edited."),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+  else openDlg(h("h2", {}, L("Rename")),
+    h("label", { for: "rn", class: "sub" }, L("New name (the .{0} ending stays)", extOf(g.f))), inp,
+    h("p", {}, L("The cover and every save of this game ({0}) are renamed with it, so the game keeps its saves.", savesText(g))),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+  if (!two) inp.select();
+}
+function dlgDelete(g) {
+  const ckC = h("input", { type: "checkbox", checked: true }), ckS = h("input", { type: "checkbox" });
+  const err = h("span", { class: "err" });
+  const ok = h("button", { class: "btn red", onclick: async () => {
+    ok.disabled = true;
+    try { await api("/fm/delete?" + q({ p: g.p, f: g.f, cover: ckC.checked ? 1 : 0, saves: ckS.checked ? 1 : 0 }), { method: "POST" }); closeDlg(); toast(L("Deleted {0}", base(g.f))); load(); }
+    catch (e) { err.textContent = e.message; ok.disabled = false; } } }, L("Delete"));
+  openDlg(h("h2", {}, L("Delete {0}?", dn(g))),
+    h("p", {}, L("The game file is removed from the SD card. This can't be undone.")),
+    g.cover ? h("label", { class: "ck" }, ckC, L("Also delete its cover")) : null,
+    (g.gsave || g.slots) ? h("label", { class: "ck" }, ckS, L("Also delete its saves ({0})", savesText(g))) : null,
+    (g.gsave || g.slots) ? h("p", { style: "font-size:13px;color:var(--dim)" }, L("Saves are kept unless you tick this, so the game picks up where you left off if you add it again.")) : null,
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+function dlgCover(g) {
+  const fi = h("input", { type: "file", accept: "image/png,image/jpeg", class: "hide" });
+  const err = h("span", { class: "err" });
+  fi.addEventListener("change", async () => {
+    const f = fi.files[0]; if (!f) return; const e = extOf(f.name);
+    if (!["png", "jpg", "jpeg"].includes(e)) { err.textContent = L("Use a PNG or JPG picture"); return; }
+    try { await api("/fm/setcover?" + q({ p: g.p, f: g.f, ext: e }), { method: "POST", body: f }); closeDlg(); toast(L("Cover updated")); load(); }
+    catch (x) { err.textContent = x.message; }
+  });
+  openDlg(h("h2", {}, L("Cover for {0}", dn(g))),
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:20px;align-items:center" }, cover(g, true),
+      h("div", { style: "flex:1 1 200px;display:flex;flex-direction:column;gap:10px" },
+        h("p", {}, L("PNG or JPG. It's shrunk and saved next to the game with the same name.")),
+        h("button", { class: "btn pri", style: "align-self:flex-start", onclick: () => fi.click() }, L("Choose picture")), fi,
+        g.cover ? h("button", { class: "btn", style: "align-self:flex-start", onclick: async () => {
+          try { await api("/fm/delcover?" + q({ p: g.p, f: g.f }), { method: "POST" }); closeDlg(); toast(L("Cover removed")); load(); } catch (x) { err.textContent = x.message; } } }, L("Remove cover")) : null)),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Done"))));
+}
+
+function dlgMove(g) {
+  const err = h("span", { class: "err" }); const e = extOf(g.f);
+  const go = async (to) => {
+    try { const j = await api("/fm/move?" + q({ p: g.p, f: g.f, to }), { method: "POST" }); closeDlg();
+      toast(L(j.playable ? "Moved to {0}" : "Moved to {0} - it still can't play this file", pname(to)), !j.playable); load(); }
+    catch (x) { err.textContent = x.message; }
+  };
+  openDlg(h("h2", {}, L("Move {0}", base(g.f))),
+    h("p", {}, L("Pick the system this file belongs to. Its cover comes along; saves are found by name, so they keep working.")),
+    h("div", { style: "display:flex;flex-direction:column;gap:6px" }, D.plats.filter((p) => p.id !== g.p).map((p) => {
+      const can = pexts(p.id).includes(e);
+      return h("button", { class: "pl", onclick: () => go(p.id) }, h("span", {}, p.name), h("small", { class: can ? "st-ok" : "st-bad" }, can ? L("Plays .{0}", e) : L("Can't play .{0}", e || L("this"))));
+    })),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel"))));
+}
+
+/* ---------- BIOS ---------- */
+const BIOSNAME = { PS1: "PlayStation", GBA: "Game Boy Advance", PCE: "PC Engine", LYNX: "Atari Lynx" };
+const BIOSP = { PS1: { size: 524288, kb: "512 KB" }, GBA: { size: 16384, kb: "16 KB" }, PCE: { size: 262144, kb: "256 KB", why: L("Only PC Engine CD games need it (the Super CD-ROM2 System Card 3.0, syscard3.pce). HuCard games play without it.") }, LYNX: { size: 512, kb: L("512 bytes") } };     /* 用得到 BIOS 的平台 */
+function renderBios() {
+  const pl = plat, P = BIOSP[pl]; if (!P) return;
+  const nm = BIOSNAME[pl], F = B.files || [];
+  $("biosT").textContent = nm + " BIOS";
+  $("biosS").textContent = P.why || (L("Optional. Without one, {0} games use a built-in replacement and most of them play fine. A real BIOS fixes the few that don't and shows the original start-up screen.", nm));
+  $("biosN").textContent = L("Drop a {0} BIOS ({1}) anywhere on this page. Known versions are renamed to what the emulator looks for. Only use a BIOS copied from a console you own.", nm, P.kb);
+  const row = (o, st, stc) => h("div", { class: "bios" },
+    h("div", { class: "info" }, h("span", { class: "ti" }, o.label || o.f), h("span", { class: "fi" }, (o.label ? o.f + " · " : "") + size(o.size) + (o.plat && !o.label ? L(" · version not recognised, should still work") : ""))),
+    h("span", { class: "st " + stc }, st),
+    h("button", { class: "ib del", title: L("Delete"), "aria-label": L("Delete {0}", o.f), html: ICON.del, onclick: () => dlgBiosDel(o.f) }));
+  const out = [], mine = F.filter((x) => x.plat === pl);
+  if (!mine.length) out.push(h("div", { class: "empty", style: "padding:16px;text-align:left" }, pl === "PCE" ? L("No System Card added. CD games won't start; HuCard games are fine.") : L("No BIOS added. {0} games use the built-in replacement.", nm)));
+  for (const o of mine) out.push(row(o, o.inuse ? L("In use") : pl === "PS1" && B.ps1many ? L("Maybe") : L("Not used"), o.inuse ? "st-ok" : "st-wait"));
+  if (pl === "PS1" && B.ps1many) out.push(h("p", { class: "sub", style: "font-size:13px;margin:0 4px" }, L("Several PlayStation BIOS files with non-standard names - the console picks one of them. Keep just one to be sure which is used.")));
+  const bad = F.filter((x) => !x.plat);
+  if (bad.length) { out.push(h("span", { class: "sec" }, L("OTHER FILES IN THE BIOS FOLDER"))); for (const o of bad) out.push(row(o, L("Not a BIOS"), "st-bad")); }
+  $("bios").replaceChildren(...out);
+}
+function dlgBiosDel(f) {
+  const err = h("span", { class: "err" });
+  const ok = h("button", { class: "btn red", onclick: async () => { ok.disabled = true;
+    try { await api("/fm/biosdel?" + q({ f }), { method: "POST" }); closeDlg(); toast(L("Deleted {0}", f)); load(); } catch (e) { err.textContent = e.message; ok.disabled = false; } } }, L("Delete"));
+  openDlg(h("h2", {}, L("Delete {0}?", f)), h("p", {}, L("Games keep working with the built-in replacement.")), err,
+    h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+async function biosUp(files, replace) {
+  for (const f of files) {
+    const P = BIOSP[plat];
+    if (!P) return;
+    if (f.size !== P.size) {
+      const other = Object.keys(BIOSP).find((k) => k !== plat && BIOSP[k].size === f.size);
+      toast(L("{0} isn't a {1} BIOS (it must be exactly {2})", f.name, BIOSNAME[plat], P.kb) + (other ? L(" - it looks like a {0} BIOS, add it on that page", BIOSNAME[other]) : ""), true); continue;
+    }
+    try { const j = await api("/fm/biosup?" + q(Object.assign({ name: f.name }, replace ? { replace: 1 } : {})), { method: "POST", body: f });
+      toast(L("Added {0}", j.known ? j.label : BIOSNAME[j.plat] + " BIOS " + j.as)); }
+    catch (e) {
+      if (e.status === 409) { const ok = h("button", { class: "btn pri", onclick: () => { closeDlg(); biosUp([f], true); } }, L("Replace"));
+        openDlg(h("h2", {}, L("{0} is already there", e.data.as)), h("p", {}, L("Replace it with {0}?", f.name)), h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Keep the old one")), ok)); }
+      else toast(e.message, true);
+    }
+  }
+  load();
+}
+$("biosPick").onclick = () => $("biosFile").click();
+$("biosFile").onchange = () => { const fs = [...$("biosFile").files]; $("biosFile").value = ""; biosUp(fs); };
+
+/* ---------- uploads ---------- */
+const queue = []; let running = false, upBytes = 0, upDone = 0, upT0 = 0, upShown = false;
+function addFiles(files) {
+  for (const f of files) {
+    const it = { f, p: plat, state: "wait", msg: L("Waiting"), where: "", pct: 0, el: null };
+    queue.push(it);
+  }
+  upShown = true; drawUps(); pump();
+}
+function drawUps() {
+  $("ups").classList.toggle("hide", !upShown || !queue.length);
+  const left = queue.filter((i) => i.state === "wait" || i.state === "run");
+  $("upT").textContent = left.length ? left.length === 1 ? L("Adding 1 file") : L("Adding {0} files", left.length) : L("Done");
+  const el = (Date.now() - upT0) / 1000, sp = el > 1 ? upDone / el : 0;
+  const rest = left.reduce((a, i) => a + i.f.size * (1 - i.pct), 0);
+  $("upS").textContent = left.length && sp ? L("about {0} s left · {1} MB/s", Math.max(1, Math.round(rest / sp)), (sp / 1048576).toFixed(1)) : "";
+  $("upList").replaceChildren(...queue.slice(-40).map((i) => h("div", { class: "up" },
+    h("span", { class: "n" }, i.f.name), h("span", { class: "s st-" + ({ wait: "wait", run: "run", ok: "ok", bad: "bad", dup: "bad" })[i.state] }, i.msg),
+    h("span", { class: "d" }, i.where || ""), i.state === "dup" ? h("button", { class: "btn sm", onclick: () => { i.state = "wait"; i.msg = L("Waiting"); i.replace = 1; drawUps(); pump(); } }, L("Replace")) : h("span", { class: "d" }, size(i.f.size)),
+    i.state === "run" ? h("div", { class: "bar" }, h("div", { style: "width:" + (i.pct * 100).toFixed(0) + "%" })) : null)));
+}
+function pump() {
+  if (running) return; const it = queue.find((i) => i.state === "wait"); if (!it) { load(); return; }
+  running = true; if (!upT0 || !queue.some((i) => i.state === "run")) { upT0 = Date.now(); upDone = 0; }
+  it.state = "run"; it.msg = L("Copying {0}%", 0); drawUps();
+  const x = new XMLHttpRequest(); let last = 0;
+  x.open("POST", "/fm/upload?" + q(Object.assign({ p: it.p, name: it.f.name }, it.replace ? { replace: 1 } : {})));
+  x.upload.onprogress = (e) => { if (e.lengthComputable) { it.pct = e.loaded / e.total; upDone += e.loaded - last; last = e.loaded; it.msg = L("Copying {0}%", Math.floor(it.pct * 100)); drawUps(); } };
+  x.onload = () => {
+    let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 200 && j.kind === "unknown") { it.state = "bad"; it.msg = L("Added, can't play"); it.where = "→ " + pname(it.p) + " · " + why({ p: it.p, f: it.f.name }); }
+    else if (x.status === 200) { it.state = "ok"; it.msg = j.kind === "cover" ? L("Cover added") : L("Added"); it.where = "→ " + pname(it.p); }
+    else if (x.status === 409 && j.exists) { it.state = "dup"; it.msg = L("Already on the console"); it.where = pname(it.p); }
+    else { it.state = "bad"; it.msg = L("Failed"); it.where = LE(j.error) || L("Error {0}", x.status); }
+    it.pct = 1; running = false; drawUps(); if (it.state === "ok") load(); pump();
+  };
+  x.onerror = () => { it.state = "bad"; it.msg = L("Failed"); it.where = L("Lost the connection to the console"); running = false; drawUps(); pump(); };
+  x.send(it.f);
+}
+$("pick").onclick = () => $("files").click();
+$("files").onchange = () => { if (plat !== "ALL") addFiles([...$("files").files]); $("files").value = ""; };
+$("upHide").onclick = () => { upShown = false; for (let i = queue.length - 1; i >= 0; i--) if (queue[i].state === "ok" || queue[i].state === "bad") queue.splice(i, 1); drawUps(); };
+let dragN = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); dragN++; if (tab === "S") { tab = "G"; render(); } if (tab === "G") $("drop").classList.add("over"); if (tab === "U") $("udrop").classList.add("over"); });
+window.addEventListener("dragleave", () => { if (--dragN <= 0) { dragN = 0; $("drop").classList.remove("over"); $("udrop").classList.remove("over"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); dragN = 0; $("drop").classList.remove("over"); $("udrop").classList.remove("over"); const fs = [...(e.dataTransfer.files || [])].filter((f) => f.size || f.type); if (!fs.length) return;
+  if (tab === "U") sysUp(fs[0]); else if (tab === "B") biosUp(fs); else if (plat === "ALL") toast(L("Pick a system on the left first - games go into the system you pick"), true); else addFiles(fs); });
+
+/* ---------- saves（46：每个游戏点开后单独管理 6 项存档） ---------- */
+const svOpen = new Set(), svInfo = {};
+const svKey = (g) => g.p + "/" + g.f;
+const SVNAME = { game: L("Game save"), 1: L("Slot 1"), 2: L("Slot 2"), 3: L("Slot 3"), 4: L("Slot 4"), auto: L("Auto") };
+const SVHINT = { game: L("The game's own save, made when you save inside the game"), auto: L("Save state made when you quit") };
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" fill=L("none") stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+function fullDate(t) { if (!t) return ""; const d = new Date(t * 1000); if (d.getFullYear() < 2023) return ""; return d.toLocaleString(LOC, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+async function svFetch(g) { try { svInfo[svKey(g)] = await api("/fm/saveinfo?" + q({ p: g.p, f: g.f })); } catch (e) { svInfo[svKey(g)] = { error: e.message }; } render(); }
+function saveGroup(g) {
+  const k = svKey(g), open = svOpen.has(k);
+  const head = h("div", { class: "row", role: "button", tabindex: "0", "aria-expanded": open ? "true" : "false",
+    onclick: () => { if (open) svOpen.delete(k); else { svOpen.add(k); svFetch(g); } render(); },
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } } },
+    cover(g),
+    h("div", { class: "info" }, h("span", { class: "ti" }, dn(g)),
+      h("div", { class: "chips" }, h("span", { class: "chip" + (g.gsave ? " on" : "") }, L("Game save")),
+        [1, 2, 3, 4].map((i) => h("span", { class: "chip" + (g.slots >> i & 1 ? " on" : "") }, L("Slot {0}", i))), h("span", { class: "chip" + (g.slots & 1 ? " on" : "") }, L("Auto")))),
+    h("span", { class: "when" }, when(g.saved)), h("span", { html: CHEV }));
+  const box = h("div", { class: "svg" + (open ? " open" : "") }, head);
+  if (open) box.append(savePanel(g));
+  return box;
+}
+function savePanel(g) {
+  const I = svInfo[svKey(g)];
+  if (!I) return h("div", { class: "svp" }, h("span", { class: "sub" }, L("Loading...")));
+  if (I.error) return h("div", { class: "svp" }, h("span", { class: "err" }, I.error));
+  const busy = I.busy || D.busy, base0 = { p: g.p, f: g.f };
+  const rows = I.items.map((it) => {
+    const meta = [];
+    if (it.has) { meta.push(size(it.size)); const d = fullDate(it.mtime); if (d) meta.push(d); if (it.play >= 0 && it.k !== "game") meta.push(L("play time {0}", it.play ? play(it.play) : L("0 min"))); }
+    else meta.push(it.k === "game" ? L("No game save yet") : L("Empty"));
+    const th = h("div", { class: "th", "aria-hidden": "true" });
+    const label = it.k === "game" ? L("SAVE") : it.k === "auto" ? L("AUTO") : it.k;
+    if (it.thumb) { const im = h("img", { src: "/fm/savethumb?" + q(Object.assign({ k: it.k, v: it.mtime }, base0)), alt: "" }); im.onerror = () => { th.textContent = label; }; th.append(im); } else th.textContent = it.k === "game" ? L("SAVE") : it.k === "auto" ? L("AUTO") : it.k;
+    return h("div", { class: "si" }, th,
+      h("div", { class: "nm" }, h("b", {}, SVNAME[it.k], it.old ? h("span", { class: "old", title: "" }, L("OLD")) : null, it.uploaded ? h("span", { class: "old" }, L("UPLOADED")) : null),
+        h("span", {}, meta.join(" · ")), SVHINT[it.k] && !it.has ? h("span", {}, SVHINT[it.k]) : null),
+      h("div", { class: "bt" },
+        it.has ? h("a", { class: "btn sm", href: "/fm/save?" + q(Object.assign({ k: it.k }, base0)), download: "", style: "text-decoration:none;display:inline-flex;align-items:center;gap:6px", html: ICON.dl + L("Download") }) : null,
+        h("button", { class: "btn sm", disabled: busy, onclick: () => svReplace(g, it) }, it.has ? L("Replace") : L("Upload")),
+        it.has ? h("button", { class: "btn sm", style: "color:var(--bad);border-color:#5A2A2A", disabled: busy, onclick: () => svDelete(g, it) }, L("Delete")) : null));
+  });
+  const out = [...rows];
+  if (I.hist.length) {
+    out.push(h("span", { class: "svh" }, L("EARLIER VERSIONS OF THE GAME SAVE")));
+    out.push(h("span", { class: "sub", style: "font-size:13px" }, L("A copy is kept every time the game starts and before a game save is replaced or deleted (last 5).")));
+    for (const v of I.hist) out.push(h("div", { class: "si" }, h("div", { class: "th", "aria-hidden": "true" }, L("OLD")),
+      h("div", { class: "nm" }, h("b", {}, fullDate(v.mtime) || v.v), h("span", {}, size(v.size))),
+      h("div", { class: "bt" },
+        h("a", { class: "btn sm", href: "/fm/save?" + q(Object.assign({ k: "hist", v: v.v }, base0)), download: "", style: "text-decoration:none;display:inline-flex;align-items:center;gap:6px", html: ICON.dl + L("Download") }),
+        h("button", { class: "btn sm", disabled: busy, onclick: () => svRestore(g, v) }, L("Use this one")))));
+  }
+  if (busy) out.unshift(h("div", { class: "warn" }, L("Quit the game on the console to replace or delete saves.")));
+  return h("div", { class: "svp" }, ...out);
+}
+function svReplace(g, it) {
+  const fi = h("input", { type: "file", class: "hide" });
+  fi.addEventListener("change", () => { const f = fi.files[0]; if (f) svConfirmReplace(g, it, f); });
+  document.body.append(fi); fi.click(); setTimeout(() => fi.remove(), 60000);
+}
+function svConfirmReplace(g, it, f, force) {
+  const err = h("span", { class: "err" }), isGame = it.k === "game";
+  const ok = h("button", { class: "btn pri", onclick: async () => {
+    ok.disabled = true; err.textContent = "";
+    try { await api("/fm/saveput?" + q(Object.assign({ p: g.p, f: g.f, k: it.k }, force ? { force: 1 } : {})), { method: "POST", body: f }); closeDlg(); toast(L("{0} replaced", SVNAME[it.k])); svFetch(g); load(); }
+    catch (e) {
+      if (e.status === 409 && e.data && e.data.sizemismatch) { closeDlg(); svSizeAsk(g, it, f, e.data); return; }
+      err.textContent = e.message; ok.disabled = false;
+    } } }, it.has ? L("Replace") : L("Upload"));
+  openDlg(h("h2", {}, L(it.has ? "Replace {0} of {1}?" : "Upload {0} of {1}?", SVNAME[it.k].toLowerCase(), base(g.f))),
+    h("p", {}, L("File: {0} ({1})", f.name, size(f.size))),
+    h("div", { class: "warn" }, isGame
+      ? L("Only use a save of this same game - for example one you downloaded from here and then repaired or edited. A save from another game, or from a different language or region version of this game, usually won't load and the game may say the save is broken.")
+      : L("Save states only work with this console's emulator and this exact game file. A state from another emulator, another game or another version of this game won't load.")),
+    isGame ? h("p", {}, it.has ? L("The current game save is kept as an earlier version, so you can go back.") : "") : null,
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+function svSizeAsk(g, it, f, d) {
+  const ok = h("button", { class: "btn red", onclick: () => { closeDlg(); svConfirmReplace(g, it, f, true); } }, L("Replace anyway"));
+  openDlg(h("h2", {}, L("Different size")),
+    h("p", {}, L("The save on the console is {0}, this file is {1}. The same game always uses the same save size, so this is probably a save of another game or another version.", size(d.cur), size(d.new))),
+    h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+function svDelete(g, it) {
+  const err = h("span", { class: "err" });
+  const ok = h("button", { class: "btn red", onclick: async () => {
+    ok.disabled = true;
+    try { await api("/fm/savedel?" + q({ p: g.p, f: g.f, k: it.k }), { method: "POST" }); closeDlg(); toast(L("{0} deleted", SVNAME[it.k])); svFetch(g); load(); }
+    catch (e) { err.textContent = e.message; ok.disabled = false; } } }, L("Delete"));
+  openDlg(h("h2", {}, L("Delete {0} of {1}?", SVNAME[it.k].toLowerCase(), base(g.f))),
+    h("p", {}, it.k === "game" ? L("The game will start with no save. A copy is kept under earlier versions, so you can bring it back.") : L("This save state is removed. This can't be undone.")),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+function svRestore(g, v) {
+  const err = h("span", { class: "err" });
+  const ok = h("button", { class: "btn pri", onclick: async () => {
+    ok.disabled = true;
+    try { await api("/fm/saverestore?" + q({ p: g.p, f: g.f, v: v.v }), { method: "POST" }); closeDlg(); toast(L("Game save restored")); svFetch(g); load(); }
+    catch (e) { err.textContent = e.message; ok.disabled = false; } } }, L("Use this version"));
+  openDlg(h("h2", {}, L("Go back to the game save from {0}?", fullDate(v.mtime) || v.v)),
+    h("p", {}, L("The current game save is kept as another earlier version first.")),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+}
+$("restoreBtn").onclick = () => $("restoreFile").click();
+$("restoreFile").onchange = () => {
+  const f = $("restoreFile").files[0]; $("restoreFile").value = ""; if (!f) return;
+  const err = h("span", { class: "err" });
+  const ok = h("button", { class: "btn pri", onclick: async () => {
+    ok.disabled = true;
+    try { const j = await api("/fm/restore", { method: "POST", body: f }); closeDlg(); toast(L("Restored {0} save files", j.restored) + (j.skipped ? L(" ({0} skipped)", j.skipped) : "")); load(); }
+    catch (e) { err.textContent = e.message; ok.disabled = false; } } }, L("Restore"));
+  openDlg(h("h2", {}, L("Restore saves from {0}?", f.name)),
+    h("p", {}, L("Saves in the backup replace the ones on the console with the same name. Other saves are left alone.")),
+    err, h("div", { class: "btns" }, h("button", { class: "btn", onclick: closeDlg }, L("Cancel")), ok));
+};
+$("tabG").onclick = () => { tab = "G"; render(); };
+$("tabS").onclick = () => { tab = "S"; render(); };
+$("tabB").onclick = () => { tab = "B"; render(); };
+$("tabU").onclick = () => { tab = "U"; render(); sysLoad(); };
+$("tabP").onclick = () => { tab = "P"; render(); batLoad(); };
+$("tabC").onclick = () => { tab = "C"; render(); clkLoad(true); };
+/* ---------- 88：Settings 页的时钟（自动同步 + 手动调整）。
+   主机时间按主机的时区显示（/fm/time 的 tzoff，默认北京时间），不用浏览器的时区。
+   自动：这个页面每次打开，主机和电脑差 2 秒以上就按电脑的时间设一次。手动设了就把自动关掉，不然下次打开又被改回去。 ---------- */
+let CK = null, ckAt = 0, ckTick = 0, ckFilled = false;
+const p2 = (n) => String(n).padStart(2, "0");
+const ckParts = (ms) => { const d = new Date(ms + (CK ? CK.tzoff : 0) * 1000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() }; };
+const ckFmt = (ms) => { const t = ckParts(ms); return t.y + "-" + p2(t.mo) + "-" + p2(t.d) + " " + p2(t.h) + ":" + p2(t.mi) + ":" + p2(t.s); };
+const ckNow = () => CK ? CK.now * 1000 + (Date.now() - ckAt) : 0;          /* 主机现在的时间（毫秒），按取回时的值往前推 */
+function ckDraw() {
+  if (!CK) { $("cNow").textContent = L("Not connected"); $("navClk").textContent = ""; return; }
+  const c = ckNow(), diff = Math.round((c - Date.now()) / 1000), ad = Math.abs(diff);
+  $("cNow").textContent = ckFmt(c); $("cPc").textContent = ckFmt(Date.now());
+  { const t = ckParts(c); $("navClk").textContent = p2(t.h) + ":" + p2(t.mi); }
+  const span = ad < 90 ? L("{0} s", ad) : ad < 5400 ? L("{0} min", Math.round(ad / 60)) : ad < 172800 ? L("{0} h", Math.round(ad / 3600)) : L("{0} days", Math.round(ad / 86400));
+  $("cDiff").textContent = ad < 2 ? L("The console clock matches this computer.") : L(diff < 0 ? "The console clock is {0} behind this computer." : "The console clock is {0} ahead of this computer.", span);
+  $("cDiff").style.color = ad < 2 ? "var(--ok)" : ad > 60 ? "var(--acc)" : "";
+}
+function ckInfo() {
+  if (!CK) { $("cInfo").textContent = ""; return; }
+  const off = CK.tzoff / 3600; $("cTz").textContent = L("Console time zone: UTC{0}", (off >= 0 ? "+" : "") + off);
+  $("cAuto").checked = !!CK.auto;
+  const set = CK.synced ? L(CK.how === "auto" ? "Last set {0} (automatically)." : CK.how === "pc" ? "Last set {0} (from this computer)." : "Last set {0} (by hand).", ckFmt(CK.synced * 1000)) : L("Never set from this page.");
+  const hw = CK.rtc < 0 ? L(" This console has no hardware clock.") : CK.rtc_boot === "valid" ? L(" The clock kept running while the console was off.")
+    : CK.rtc_boot === "invalid" ? L(" The clock was not running before this start-up (the battery was removed or ran flat), so the time carried on from the last shutdown.") : "";
+  /* 25：和电脑核对的结果（掌机自己记的：上次对时到现在差了几秒） */
+  const ds = Math.round(Math.abs(CK.drift || 0)), cal = !CK.dspan ? "" : ds < 2 ? L(" It kept time to within 2 seconds over {0}.", fmtDur(Math.round(CK.dspan / 60)))
+    : L(CK.drift > 0 ? " It ran {1} seconds slow over {0}." : " It ran {1} seconds fast over {0}.", fmtDur(Math.round(CK.dspan / 60)), ds);
+  $("cInfo").textContent = set + hw + cal;
+  if (!ckFilled) { const t = ckParts(ckNow()); $("cIn").value = t.y + "-" + p2(t.mo) + "-" + p2(t.d) + "T" + p2(t.h) + ":" + p2(t.mi) + ":" + p2(t.s); ckFilled = true; }
+}
+async function clkSet(sec, how) {
+  try { CK = await api("/fm/time?" + q({ set: Math.round(sec), how }), { method: "POST" }); ckAt = Date.now(); } catch (e) { toast(e.message, true); return false; }
+  ckFilled = false; ckInfo(); ckDraw(); return true;
+}
+async function clkLoad(show) {
+  try { CK = await api("/fm/time"); ckAt = Date.now(); } catch (e) { if (show) { CK = null; ckDraw(); } return; }
+  if (CK.auto && Math.abs(CK.now * 1000 - Date.now()) > 2000) await clkSet(Date.now() / 1000, "auto");
+  else try { CK = await api("/fm/time?" + q({ check: (Date.now() / 1000).toFixed(1) }), { method: "POST" }); ckAt = Date.now(); } catch (e) { /* 只是核对，不要紧 */ }
+  ckInfo(); ckDraw();
+  if (!ckTick) ckTick = setInterval(ckDraw, 1000);
+}
+$("cAuto").onchange = async () => {
+  const on = $("cAuto").checked;
+  try { CK = await api("/fm/time?" + q({ auto: on ? 1 : 0 }), { method: "POST" }); ckAt = Date.now(); } catch (e) { toast(e.message, true); $("cAuto").checked = !on; return; }
+  if (on && Math.abs(CK.now * 1000 - Date.now()) > 2000) { if (await clkSet(Date.now() / 1000, "auto")) toast(L("Clock set from this computer")); } else { ckInfo(); ckDraw(); }
+};
+$("cSync").onclick = async () => { if (await clkSet(Date.now() / 1000, "pc")) toast(L("Clock set from this computer")); };
+$("cSet").onclick = async () => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?/.exec($("cIn").value); if (!m || !CK) { toast(L("Enter a date and time first"), true); return; }
+  const sec = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) / 1000 - CK.tzoff;
+  if (CK.auto) { try { CK = await api("/fm/time?" + q({ auto: 0 }), { method: "POST" }); } catch (e) { toast(e.message, true); return; } }
+  if (await clkSet(sec, "manual")) toast(L("Clock set. Automatic setting is now off"));
+};
+/* ---------- 69 / 70：电池（70：连续历史，像 iPhone） ---------- */
+let BT = null, bRange = 1, bRows = [], bPoll = 0, bLoaded = "";
+const fmtDur = (m) => m < 60 ? L("{0} min", m) : L("{0} h {1} min", Math.floor(m / 60), m % 60);
+async function batLoad() {
+  clearTimeout(bPoll); if (tab !== "P") return;
+  try { BT = await api("/fm/battery"); } catch (e) { BT = null; }
+  const hist = (BT ? BT.logs : []).filter((l) => l.name.startsWith("history-")).map((l) => l.name).sort().slice(-(bRange + 1));
+  const rows = [];
+  for (const n of hist) {
+    try { const r = await fetch("/fm/batlog?" + q({ name: n }), { cache: "no-store" }); if (!r.ok) continue;
+      const lines = (await r.text()).trim().split("\n"), hd = lines.shift().split(","), ix = (k) => hd.indexOf(k);
+      for (const ln of lines) { const c = ln.split(","); if (c.length < hd.length - 1) continue;
+        rows.push({ e: +c[ix("epoch")], ev: c[ix("event")], usb: c[ix("usb")] === "1", chg: c[ix("charging")] === "1", pct: +c[ix("pct")], ma: +c[ix("ma_avg")], sc: c[ix("scene")] || "" }); }
+    } catch (e) {}
+  }
+  bRows = rows; batRender(); bPoll = setTimeout(batLoad, 10000);
+}
+function stat(k, v, sub) { return h("div", { style: "display:flex;flex-direction:column;gap:2px;min-width:110px" }, h("span", { class: "sub", style: "font-size:13px" }, k), h("b", { style: "font-size:18px" }, v), sub ? h("span", { class: "sub", style: "font-size:12px" }, sub) : null); }
+function batRender() {
+  const LV = BT && BT.live || {}, n = (k) => Number(LV[k] || 0);
+  const el = $("bLive"); el.replaceChildren();
+  if (!BT || !BT.fresh) el.append(h("span", { class: "sub" }, BT ? L("The console isn't reporting battery readings (update the system?)") : L("Not connected")));
+  else if (n("present") < 0) el.append(stat(L("Battery"), L("Checking…")));
+  else if (n("present") !== 1) el.append(stat(L("Battery"), L("Not connected"), L("Running on USB power")), stat(L("USB input"), (n("vbus_mv") / 1000).toFixed(2) + " V"), stat(L("USB power"), (n("power_mw") / 1000).toFixed(2) + " W"));
+  else {
+    const usb = n("usb") === 1, full = n("full") === 1, chg = n("charging") === 1, eta = n("eta_min");
+    const pct = n("pct"), col = pct <= 15 && !usb ? "var(--red)" : chg || full ? "var(--ok)" : "var(--acc)";
+    el.append(h("div", { style: "display:flex;align-items:center;gap:14px;min-width:200px" },
+      h("div", { style: "position:relative;width:64px;height:30px;border:2px solid var(--muted);border-radius:7px;padding:3px" },
+        h("div", { style: "height:100%;border-radius:3px;background:" + col + ";width:" + Math.max(4, pct) + "%" }),
+        h("div", { style: "position:absolute;right:-7px;top:8px;width:4px;height:10px;border-radius:0 2px 2px 0;background:var(--muted)" })),
+      h("div", { style: "display:flex;flex-direction:column" }, h("b", { style: "font-size:30px;line-height:1" }, pct + "%"),
+        h("span", { class: "sub" }, full && usb ? L("Fully charged") : chg ? (eta >= 0 ? L("Charging · full in about {0}", fmtDur(eta)) : L("Charging")) : usb ? L("Plugged in, not charging") : eta >= 0 ? L("About {0} left", fmtDur(eta)) : L("On battery")))),
+      stat(L("Voltage"), (n("mv") / 1000).toFixed(2) + " V"), stat(L("Current"), (n("ma") > 0 ? "+" : "") + n("ma") + " mA"),
+      stat(usb ? L("USB power") : L("Power use"), (n("power_mw") / 1000).toFixed(2) + " W"), stat(L("USB input"), (n("vbus_mv") / 1000).toFixed(2) + " V"),
+      stat(L("Charge rate"), n("charge_limit_ma") + " mA", L("Capacity {0} mAh", n("cap_mah")) + (n("cap_learned") > 0 ? L(" (learned)") : n("cap_learned") < 0 ? " (fkds.conf)" : L(" (default)")) + (LV.r_mohm ? " · R " + LV.r_mohm + " mΩ" : "")), stat(L("Chip temp"), LV.temp + " °C"));
+  }
+  const logs = BT ? BT.logs : [];
+  $("bLogs").replaceChildren(...(logs.length ? logs.map((l) => h("div", { style: "display:flex;align-items:center;gap:12px;padding:6px 12px;border-radius:10px;background:var(--surf2)" },
+    h("span", { style: "flex:1;font-weight:700" }, logName(l.name)), h("span", { class: "sub" }, Math.max(1, Math.round(l.size / 1024)) + " KB"),
+    h("a", { class: "btn sm", href: "/fm/batlog?" + q({ name: l.name }), download: "lilvo-battery-" + l.name, style: "text-decoration:none" }, L("Download")))) : [h("span", { class: "sub" }, L("No logs yet"))]));
+  $("bR1").classList.toggle("pri", bRange === 1); $("bR7").classList.toggle("pri", bRange === 7);
+  batChart();
+}
+function logName(f) {
+  let m = f.match(/^history-(\d{4})(\d{2})(\d{2})/); if (m) return m[1] === "0000" ? L("Before the clock was set") : m[1] + "-" + m[2] + "-" + m[3];
+  m = f.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}-(bat|usb)/);
+  return m ? m[1] + "-" + m[2] + "-" + m[3] + " " + m[4] + ":" + m[5] + (m[6] === "bat" ? L(" · on battery (old format)") : L(" · on cable (old format)")) : f.replace(/\.csv$/, ""); }
+function batChart() {
+  const box = $("bChart"); box.replaceChildren(); $("bChartS").textContent = "";
+  const now = Date.now() / 1000, span = bRange * 86400, t0 = now - span;
+  const D2 = bRows.filter((d) => d.e >= t0 && d.e <= now + 60);
+  if (D2.length < 2) { box.append(h("span", { class: "sub" }, L("No data in this range yet. A point is added every 30 seconds while the console is on."))); return; }
+  const W = 900, H = 220, L0 = 44, R0 = 16, T0 = 12, B0 = 28;
+  const X = (e) => L0 + (W - L0 - R0) * (e - t0) / span, Y = (p) => T0 + (H - T0 - B0) * (1 - p / 100);
+  let g = "";
+  for (const p of [0, 50, 100]) g += `<line x1="${L0}" x2="${W - R0}" y1="${Y(p)}" y2="${Y(p)}" stroke="#2A2D35"/><text x="${L0 - 8}" y="${Y(p) + 4}" text-anchor="end" fill="#8A8B94" font-size="12">${p}%</text>`;
+  const tick = bRange === 1 ? 6 * 3600 : 86400;
+  for (let k = 0; k <= span / tick; k++) { const e = t0 + k * tick, d = new Date(e * 1000);
+    const lb = k === span / tick ? L("Now") : bRange === 1 ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") : (d.getMonth() + 1) + "/" + d.getDate();
+    g += `<text x="${X(e)}" y="${H - 8}" text-anchor="middle" fill="#8A8B94" font-size="12">${lb}</text>`; }
+  let seg = "", prev = null;
+  for (const d of D2) {
+    const brk = !prev || d.e < prev.e || d.e - prev.e > 300 || d.ev === "boot";
+    if (!brk) seg += `<line x1="${X(prev.e).toFixed(1)}" y1="${Y(prev.pct).toFixed(1)}" x2="${X(d.e).toFixed(1)}" y2="${Y(d.pct).toFixed(1)}" stroke="${d.chg ? "#7FD89A" : "#FF8A3D"}" stroke-width="2.4" stroke-linecap="round"/>`;
+    else if (prev && d.e > prev.e) seg += `<line x1="${X(prev.e).toFixed(1)}" y1="${Y(prev.pct).toFixed(1)}" x2="${X(d.e).toFixed(1)}" y2="${Y(d.pct).toFixed(1)}" stroke="${d.pct > prev.pct + 2 ? "#7FD89A" : "#5A5D66"}" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>`;   /* 75：关机那段虚线（涨了 = 关机时充过电） */
+    prev = d;
+  }
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${L("Battery level over time")}">${g}${seg}</svg>`;
+  /* 放电速度：这段时间里没插线的点，按电量下降 / 用时算 */
+  let used = 0, secs = 0; for (let i = 1; i < D2.length; i++) { const a = D2[i - 1], b = D2[i]; if (!a.usb && !b.usb && b.e > a.e && b.e - a.e <= 300) { used += a.pct - b.pct; secs += b.e - a.e; } }
+  let s = L("On battery {0} in this range, used {1}%.", fmtDur(Math.round(secs / 60)), Math.max(0, used).toFixed(0));
+  if (used > 3 && secs > 900) s += L(" At this rate a full battery lasts about {0}.", fmtDur(Math.round(100 / used * secs / 60)));
+  $("bChartS").textContent = s;
+}
+$("bR1").onclick = () => { bRange = 1; batLoad(); };
+$("bR7").onclick = () => { bRange = 7; batLoad(); };
+/* ---------- 59（F26）：网页升级系统 ---------- */
+let SY = null, syPoll = 0, syUp = null;
+async function sysLoad() {
+  clearTimeout(syPoll);
+  try { SY = await api("/fm/sysinfo"); } catch (e) { SY = null; }
+  sysRender();
+  if (SY && SY.busy) syPoll = setTimeout(sysLoad, 1000);
+}
+function sysRender() {
+  $("sysVer").textContent = SY ? SY.version : L("not connected");
+  const st = syUp ? "upload" : SY ? SY.state : "idle", show = st !== "idle";
+  $("ustat").classList.toggle("hide", !show);
+  $("udrop").classList.toggle("hide", st === "upload" || st === "checking" || st === "installing");
+  $("ubarW").classList.toggle("hide", st !== "upload");
+  if (st === "upload") { $("ustT").textContent = L("Sending {0}", syUp.name); $("ustS").textContent = Math.floor(syUp.pct * 100) + "%"; $("ubar").style.width = (syUp.pct * 100).toFixed(0) + "%"; }
+  else { $("ustT").textContent = ({ checking: L("Checking…"), installing: L("Installing…"), done: L("Installed"), failed: L("Update failed") })[st] || st; $("ustS").textContent = SY ? LE(SY.msg) : ""; }
+  $("ustT").style.color = st === "failed" ? "var(--bad)" : st === "done" ? "var(--ok)" : "";
+  $("ureboot").classList.toggle("hide", st !== "done");
+  $("ulog").textContent = SY && st !== "upload" ? SY.log : ""; $("ulog").classList.toggle("hide", !$("ulog").textContent);
+  $("ulog").scrollTop = 1e9;
+  $("uhist").textContent = SY && SY.history ? SY.history.trim().split("\n").reverse().join("\n") : L("None yet");
+}
+function sysUp(f) {
+  if (!f) return;
+  if (!/\.(tgz|tar\.gz)$/i.test(f.name)) { toast(L("That's not an update package (it should end in .tgz)"), true); return; }
+  if (SY && SY.busy) { toast(L("An update is already being installed"), true); return; }
+  syUp = { name: f.name, pct: 0 }; sysRender();
+  const x = new XMLHttpRequest();
+  x.open("POST", "/fm/sysupdate?" + q({ name: f.name }));
+  x.upload.onprogress = (e) => { if (e.lengthComputable) { syUp.pct = e.loaded / e.total; sysRender(); } };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} syUp = null;
+    if (x.status !== 200) toast(LE(j.error) || L("Error {0}", x.status), true); sysLoad(); };
+  x.onerror = () => { syUp = null; toast(L("Lost the connection to the console"), true); sysLoad(); };
+  x.send(f);
+}
+$("upick").onclick = () => $("ufile").click();
+$("ufile").onchange = () => { sysUp($("ufile").files[0]); $("ufile").value = ""; };
+$("ureboot").onclick = async () => {
+  try { await api("/fm/reboot", { method: "POST" }); } catch (e) { toast(e.message, true); return; }
+  toast(L("Powering off. Press MENU on the console (or close and open the lid) to turn it back on"));
+  $("ureboot").classList.add("hide");
+};
+/* 80：左边 CONSOLE 组右侧的小字：电量、系统版本 */
+async function navInfo() {
+  try { const b = await api("/fm/battery"), LV = b && b.live || {};
+    $("navBat").textContent = b && b.fresh && Number(LV.present) === 1 ? Math.round(Number(LV.pct)) + "%" + (Number(LV.charging) === 1 ? " +" : "") : ""; } catch (e) { $("navBat").textContent = ""; }
+  try { const y = await api("/fm/sysinfo"), m = /(\d+\.\d+\.\d+)(?:.*?dev (\d+))?/.exec(y.version || "");
+    $("navVer").textContent = m ? m[1] + (m[2] ? " · " + m[2] : "") : ""; } catch (e) { $("navVer").textContent = ""; }
+}
+navInfo(); setInterval(navInfo, 30000);
+clkLoad(false);                                    /* 88：页面一打开就取主机时间；开着自动对时就顺便对一次 */
+load(); setInterval(() => { if ($("modal").classList.contains("hide") && !running) load(); }, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+#!/bin/sh
+# lilvo-s-uboot-install <u-boot-sunxi-with-spl.bin>   —— 把 U-Boot 写到卡的 8 KB 处（LILVO S，更新包 04）
+#   写之前把原来的整段（8 KB 到 1 MiB）备份到 /var/lib/fkds/backup/；写完读回逐字节核对，不一致就写回备份。
+#   注意：写的过程中断电，卡就开不了机了，要用读卡器重新写镜像。整个过程不到 1 秒。
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+F=$1; DEV=${LILVO_MMC:-/dev/mmcblk0}; B=${LILVO_ROOT:-}/var/lib/fkds/backup
+[ -s "$F" ] || { echo "usage: lilvo-s-uboot-install <u-boot-sunxi-with-spl.bin>"; exit 2; }
+[ -n "$LILVO_MMC" ] || grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null || { echo "not a LILVO S"; exit 1; }
+SZ=$(wc -c < "$F")
+[ "$(dd if="$F" bs=1 skip=4 count=8 2>/dev/null)" = "eGON.BT0" ] || { echo "$F is not a sunxi boot image"; exit 1; }
+[ "$SZ" -gt 100000 ] && [ "$SZ" -lt 1000000 ] || { echo "unexpected size $SZ"; exit 1; }
+[ "$(dd if=$DEV bs=1 skip=8196 count=8 2>/dev/null)" = "eGON.BT0" ] || { echo "no boot image found on $DEV at 8 KB - refusing"; exit 1; }
+mkdir -p $B; BK=$B/uboot-area.$(date +%Y%m%d-%H%M%S)
+dd if=$DEV of=$BK bs=1024 skip=8 count=1016 2>/dev/null && [ "$(wc -c < $BK)" = 1040384 ] || { echo "backup failed"; exit 1; }
+sync
+rdback() { [ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches; dd if=$DEV bs=1024 skip=8 count=1016 2>/dev/null | head -c $SZ | cmp -s - "$F"; }
+for try in 1 2; do
+  dd if="$F" of=$DEV bs=1024 seek=8 conv=notrunc,fsync 2>/dev/null; sync
+  if rdback; then echo "u-boot written and verified ($SZ bytes); backup of the old one: $BK"; exit 0; fi
+  echo "verify failed (try $try)"
+done
+dd if=$BK of=$DEV bs=1024 seek=8 conv=notrunc,fsync 2>/dev/null; sync
+echo "could not write the new u-boot - old one written back"; exit 1

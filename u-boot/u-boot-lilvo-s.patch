@@ -1,0 +1,405 @@
+--- ../u-boot-2026.07/arch/arm/mach-sunxi/board.c	2026-07-07 07:50:43.000000000 +0800
++++ arch/arm/mach-sunxi/board.c	2026-12-26 22:53:25.595453372 +0800
+@@ -29,6 +29,51 @@
+ 
+ #include <linux/compiler.h>
+ 
++/*
++ * LILVO S：启动进度记在 RTC 的通用寄存器里（热复位、合盖断电都不丢），开机后 Linux 读出来，不用串口也知道上次停在哪。
++ *   GP1 (0x01c20504) = 这次启动；GP2 = 上一次；GP3 = 再上一次。GP0 是开机计数，不碰。
++ *   位 0-7   阶段：
++ *     SPL：     01 开始  02 内存初始化成功  03 board_init_r  04 开始找卡  05 找到卡  06 卡初始化成功
++ *               07 U-Boot 主体读到（校验通过）  08 跳转
++ *     主体：    09 第一条指令（汇编）  0a cp15 / lowlevel 初始化完（汇编）  0b 第一行 C  0c 控制台  0d dram_init
++ *               0e 准备搬家  0f 搬家完成  10 board_init  11 misc_init_r  12 开始自动启动  13 sysboot 读启动菜单
++ *               15 马上跳进内核
++ *     Linux：   20 开机脚本开始  2f 开机完成
++ *   位 8-11  SPL 里卡初始化失败次数     位 12-15 SPL 读主体失败次数（含校验不对）
++ *   位 16-23 最后一次错误码（取正、低 8 位）
++ *   位 24-27 主体里卡初始化失败次数
++ */
++#define LILVO_GP(n)	(0x01c20500 + 4 * (n))
++void lilvo_stage(u32 st, u32 info)
++{
++	if (st == 1) {
++		writel(readl(LILVO_GP(2)), LILVO_GP(3));
++		writel(readl(LILVO_GP(1)), LILVO_GP(2));
++		writel(1, LILVO_GP(1));
++		return;
++	}
++	writel((readl(LILVO_GP(1)) & 0xffffff00) | (st & 0xff), LILVO_GP(1));
++}
++
++/* 改高 24 位里的一个字段：mask 是字段的位，val 是已经移好位的值 */
++void lilvo_info(u32 mask, u32 val)
++{
++	writel((readl(LILVO_GP(1)) & ~mask) | (val & mask), LILVO_GP(1));
++}
++
++/* 卡初始化失败一次：SPL 里记在位 8-11，主体里记在位 24-27；错误码记在位 16-23 */
++void lilvo_mmc_fail(int err)
++{
++	u32 v = readl(LILVO_GP(1));
++	int sh = IS_ENABLED(CONFIG_XPL_BUILD) ? 8 : 24;
++	u32 n = (v >> sh) & 15;
++
++	if (n < 15)
++		n++;
++	v = (v & ~(15u << sh) & ~(0xffu << 16)) | (n << sh) | (((u32)(-err) & 0xff) << 16);
++	writel(v, LILVO_GP(1));
++}
++
+ struct fel_stash {
+ 	uint32_t sp;
+ 	uint32_t lr;
+@@ -469,6 +514,18 @@
+ 	return result;
+ }
+ 
++void spl_board_prepare_for_boot(void)
++{
++	/*
++	 * LILVO S（FunKey S）：热复位后 SPL 一跳到内存里的 U-Boot 主体就死（主体第一条指令都没执行），
++	 * 冷启动正常；内存自检和主体校验都通过。数据读不走缓存、取指令走缓存，所以怀疑热复位后缓存里
++	 * 还留着上一次系统运行时的旧内容（芯片热复位不清缓存）。跳之前把各级缓存、指令缓存、分支预测全部作废。
++	 */
++	invalidate_dcache_all();
++	invalidate_icache_all();
++	lilvo_stage(0x08, 0);
++}
++
+ void board_init_f(ulong dummy)
+ {
+ 	sunxi_sram_init();
+@@ -479,6 +536,7 @@
+ 	timer_init();
+ 	clock_init();
+ 	gpio_init();
++	lilvo_stage(0x01, 0);
+ 
+ 	spl_init();
+ 	preloader_console_init();
+--- ../u-boot-2026.07/board/sunxi/board.c	2026-07-07 07:50:43.000000000 +0800
++++ board/sunxi/board.c	2026-12-26 22:45:19.477405897 +0800
+@@ -189,11 +189,15 @@
+ 	return ENVL_UNKNOWN;
+ }
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
+ /* called only from U-Boot proper */
+ int board_init(void)
+ {
+ 	__maybe_unused int id_pfr1, ret;
+ 
++	lilvo_stage(0x10, 0);
++
+ 	gd->bd->bi_boot_params = (PHYS_SDRAM_0 + 0x100);
+ 
+ #if !defined(CONFIG_ARM64) && !defined(CONFIG_MACH_SUNIV)
+@@ -668,6 +672,7 @@
+ 		clock_set_pll1(get_board_sys_clk());
+ 	else
+ 		printf("Failed to set core voltage! Can't set CPU frequency\n");
++	lilvo_stage(0x02, 0);
+ }
+ #endif /* CONFIG_XPL_BUILD */
+ 
+@@ -829,6 +834,7 @@
+ 
+ int misc_init_r(void)
+ {
++	lilvo_stage(0x11, 0);
+ 	const char *spl_dt_name;
+ 	uint boot;
+ 
+--- ../u-boot-2026.07/common/spl/spl.c	2026-07-07 07:50:43.000000000 +0800
++++ common/spl/spl.c	2026-12-26 22:45:19.477631148 +0800
+@@ -669,6 +669,8 @@
+ 	return ret;
+ }
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
+ void board_init_r(gd_t *dummy1, ulong dummy2)
+ {
+ 	u32 spl_boot_list[] = {
+@@ -683,6 +685,9 @@
+ 	int ret, os;
+ 	void *fdt;
+ 
++	if (IS_ENABLED(CONFIG_ARCH_SUNXI))
++		lilvo_stage(0x03, 0);
++
+ 	debug(">>" PHASE_PROMPT "board_init_r()\n");
+ 
+ 	spl_set_bd();
+--- ../u-boot-2026.07/common/spl/spl_mmc.c	2026-07-07 07:50:43.000000000 +0800
++++ common/spl/spl_mmc.c	2026-12-26 22:45:19.478731514 +0800
+@@ -13,6 +13,7 @@
+ #include <linux/compiler.h>
+ #include <errno.h>
+ #include <mmc.h>
++#include <linux/delay.h>
+ #include <image.h>
+ #include <imx_container.h>
+ 
+@@ -366,6 +367,8 @@
+ 	mmc = NULL;
+ }
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
+ int spl_mmc_load(struct spl_image_info *spl_image,
+ 		 struct spl_boot_device *bootdev,
+ 		 const char *filename,
+@@ -382,16 +385,19 @@
+ 	log_debug("boot_device=%d, mmc_dev=%d\n", bootdev->boot_device,
+ 		  mmc_dev);
+ 	if (!mmc || spl_mmc_get_mmc_devnum(mmc) != mmc_dev) {
++		lilvo_stage(0x04, 0);
+ 		ret = spl_mmc_find_device(&mmc, mmc_dev);
+ 		if (ret)
+ 			return ret;
++		lilvo_stage(0x05, 0);
+ 
+-		ret = mmc_init(mmc);
++		ret = mmc_init(mmc);	/* LILVO S：失败重试在 mmc_init 里（drivers/mmc/mmc.c） */
+ 		if (ret) {
+ 			mmc = NULL;
+ 			printf("spl: mmc init failed with error: %d\n", ret);
+ 			return ret;
+ 		}
++		lilvo_stage(0x06, 0);
+ 	}
+ 
+ 	boot_mode = spl_mmc_boot_mode(mmc, bootdev->boot_device);
+@@ -424,11 +430,24 @@
+ 		raw_sect = spl_mmc_get_uboot_raw_sector(mmc, raw_sect);
+ 
+ #ifdef CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_SECTOR
+-		ret = mmc_load_image_raw_sector(spl_image, bootdev, mmc,
+-						raw_sect +
+-						spl_mmc_raw_uboot_offset(part));
+-		if (!ret)
+-			return 0;
++		{
++			/* LILVO S：读 U-Boot 主体（开了校验），不对就把卡重新初始化再读，最多 4 次 */
++			int n;
++
++			for (n = 1; n <= 4; n++) {
++				ret = mmc_load_image_raw_sector(spl_image, bootdev, mmc,
++								raw_sect +
++								spl_mmc_raw_uboot_offset(part));
++				if (!ret) {
++					lilvo_stage(0x07, 0);
++					return 0;
++				}
++				lilvo_info(0xfff000, (n << 12) | (((u32)(-ret) & 0xff) << 16));
++				mdelay(100);
++				mmc->has_init = 0;
++				mmc_init(mmc);
++			}
++		}
+ #elif defined(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION) || \
+       defined(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION_TYPE)
+ 		ret = mmc_load_image_raw_partition(spl_image, bootdev,
+--- ../u-boot-2026.07/common/board_f.c	2026-07-07 07:50:43.000000000 +0800
++++ common/board_f.c	2026-12-26 22:45:19.479159958 +0800
+@@ -876,12 +876,20 @@
+ 	return 0;
+ }
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
++static int lilvo_f0b(void) { if (IS_ENABLED(CONFIG_ARCH_SUNXI)) lilvo_stage(0x0b, 0); return 0; }	/* 主体第一行 C */
++static int lilvo_f0c(void) { if (IS_ENABLED(CONFIG_ARCH_SUNXI)) lilvo_stage(0x0c, 0); return 0; }	/* 控制台好了 */
++static int lilvo_f0d(void) { if (IS_ENABLED(CONFIG_ARCH_SUNXI)) lilvo_stage(0x0d, 0); return 0; }	/* dram_init 过了 */
++static int lilvo_f0e(void) { if (IS_ENABLED(CONFIG_ARCH_SUNXI)) lilvo_stage(0x0e, 0); return 0; }	/* 准备搬家 */
++
+ static void initcall_run_f(void)
+ {
+ 	/*
+ 	 * Please do not add logic to this function (variables, if (), etc.).
+ 	 * For simplicity it should remain an ordered list of function calls.
+ 	 */
++	INITCALL(lilvo_f0b);
+ 	INITCALL(setup_mon_len);
+ #if CONFIG_IS_ENABLED(OF_CONTROL)
+ 	INITCALL(fdtdec_setup);
+@@ -919,7 +927,8 @@
+ 	INITCALL(env_init);		/* initialize environment */
+ 	INITCALL(init_baud_rate);	/* initialze baudrate settings */
+ 	INITCALL(serial_init);		/* serial communications setup */
+-	INITCALL(console_init_f);	/* stage 1 init of console */
++	INITCALL(console_init_f);
++	INITCALL(lilvo_f0c);	/* stage 1 init of console */
+ 	INITCALL(display_options);	/* say that we are here */
+ 	INITCALL(display_text_info);	/* show debugging info if required */
+ 	INITCALL(checkcpu);
+@@ -943,7 +952,8 @@
+ 	INITCALL(init_func_i2c);
+ #endif
+ 	INITCALL(announce_dram_init);
+-	INITCALL(dram_init);		/* configure available RAM banks */
++	INITCALL(dram_init);
++	INITCALL(lilvo_f0d);		/* configure available RAM banks */
+ #if CONFIG_IS_ENABLED(POST)
+ 	INITCALL(post_init_f);
+ #endif
+@@ -1008,6 +1018,7 @@
+ 	INITCALL(reloc_bootstage);
+ 	INITCALL(reloc_bloblist);
+ 	INITCALL(setup_reloc);
++	INITCALL(lilvo_f0e);
+ #if CONFIG_IS_ENABLED(X86) || CONFIG_IS_ENABLED(ARC)
+ 	INITCALL(copy_uboot_to_ram);
+ 	INITCALL(do_elf_reloc_fixups);
+--- ../u-boot-2026.07/common/board_r.c	2026-07-07 07:50:43.000000000 +0800
++++ common/board_r.c	2026-12-26 22:45:19.479384123 +0800
+@@ -592,12 +592,17 @@
+  * TODO: perhaps reset the watchdog in the initcall function after each call?
+  */
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
++static int lilvo_f0f(void) { if (IS_ENABLED(CONFIG_ARCH_SUNXI)) lilvo_stage(0x0f, 0); return 0; }	/* 搬家完成 */
++
+ static void initcall_run_r(void)
+ {
+ 	/*
+ 	 * Please do not add logic to this function (variables, if (), etc.).
+ 	 * For simplicity it should remain an ordered list of function calls.
+ 	 */
++	INITCALL(lilvo_f0f);
+ 	INITCALL(initr_trace);
+ 	INITCALL(initr_reloc);
+ 	INITCALL(event_init);
+--- ../u-boot-2026.07/arch/arm/cpu/armv7/start.S	2026-07-07 07:50:43.000000000 +0800
++++ arch/arm/cpu/armv7/start.S	2026-12-26 22:45:19.479883971 +0800
+@@ -37,6 +37,15 @@
+ #endif
+ 
+ reset:
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* LILVO S：启动进度 0x09（RTC GP1 的低 8 位），只在 U-Boot 主体里 */
++	movw	r0, #0x0504
++	movt	r0, #0x01c2
++	ldr	r1, [r0]
++	bic	r1, r1, #0xff
++	orr	r1, r1, #0x09
++	str	r1, [r0]
++#endif
+ 	/* Allow the board to save important registers */
+ 	b	save_boot_params
+ save_boot_params_ret:
+@@ -124,6 +133,15 @@
+ #endif
+ #endif
+ 
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* LILVO S：启动进度 0x0a（RTC GP1 的低 8 位），只在 U-Boot 主体里 */
++	movw	r0, #0x0504
++	movt	r0, #0x01c2
++	ldr	r1, [r0]
++	bic	r1, r1, #0xff
++	orr	r1, r1, #0x0a
++	str	r1, [r0]
++#endif
+ 	bl	_main
+ 
+ /*------------------------------------------------------------------------------*/
+--- ../u-boot-2026.07/drivers/mmc/mmc.c	2026-07-07 07:50:43.000000000 +0800
++++ drivers/mmc/mmc.c	2026-12-26 22:45:19.480658495 +0800
+@@ -3142,14 +3142,31 @@
+ 
+ 	start = get_timer(0);
+ 
+-	if (!mmc->init_in_progress)
+-		err = mmc_start_init(mmc);
++	{
++		/*
++		 * LILVO S（FunKey S）：热复位后卡没断电，第一次初始化会超时（真机每次都是 -110），
++		 * 再来一次就好。SPL 和 U-Boot 主体都走这里：失败就等 100 ms 重来，最多 5 次，次数记进启动进度。
++		 */
++		void lilvo_mmc_fail(int err);
++		int tries;
+ 
+-	if (!err)
+-		err = mmc_complete_init(mmc);
+-	if (err) {
+-		pr_info("%s: %d, time %lu\n", __func__, err, get_timer(start));
+-		return err;
++		for (tries = 0; tries < 5; tries++) {
++			err = 0;
++			if (!mmc->init_in_progress)
++				err = mmc_start_init(mmc);
++			if (!err)
++				err = mmc_complete_init(mmc);
++			if (!err)
++				break;
++			pr_info("%s: %d, time %lu (try %d)\n", __func__, err, get_timer(start), tries);
++			if (IS_ENABLED(CONFIG_ARCH_SUNXI))
++				lilvo_mmc_fail(err);
++			mmc->init_in_progress = 0;
++			mmc->has_init = 0;
++			mdelay(100);
++		}
++		if (err)
++			return err;
+ 	}
+ 
+ 	if (CONFIG_IS_ENABLED(CYCLIC, (!mmc->cyclic.func), (NULL))) {
+--- ../u-boot-2026.07/common/autoboot.c	2026-07-07 07:50:43.000000000 +0800
++++ common/autoboot.c	2026-12-26 22:45:19.481096793 +0800
+@@ -490,8 +490,13 @@
+ 	return s;
+ }
+ 
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
+ void autoboot_command(const char *s)
+ {
++	if (IS_ENABLED(CONFIG_ARCH_SUNXI))
++		lilvo_stage(0x12, 0);
++
+ 	debug("### main_loop: bootcmd=\"%s\"\n", s ? s : "<UNDEFINED>");
+ 
+ 	if (s && (stored_bootdelay == -2 ||
+--- ../u-boot-2026.07/cmd/sysboot.c	2026-07-07 07:50:43.000000000 +0800
++++ cmd/sysboot.c	2026-12-26 22:45:19.481717034 +0800
+@@ -48,9 +48,13 @@
+  *
+  * Returns 0 on success, 1 on error.
+  */
++void lilvo_stage(u32 st, u32 info);
++void lilvo_info(u32 mask, u32 val);
+ static int do_sysboot(struct cmd_tbl *cmdtp, int flag, int argc,
+ 		      char *const argv[])
+ {
++	if (IS_ENABLED(CONFIG_ARCH_SUNXI))
++		lilvo_stage(0x13, 0);
+ 	unsigned long pxefile_addr_r;
+ 	struct pxe_context ctx;
+ 	char *pxefile_addr_str;
+--- ../u-boot-2026.07/arch/arm/lib/bootm.c	2026-07-07 07:50:43.000000000 +0800
++++ arch/arm/lib/bootm.c	2026-12-26 22:45:27.488279146 +0800
+@@ -40,6 +40,8 @@
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++void lilvo_stage(u32 st, u32 info);
++
+ static struct tag *params;
+ 
+ static void setup_start_tag (struct bd_info *bd)
+@@ -304,6 +306,8 @@
+ 	void (*kernel_entry)(int zero, int arch, uint params);
+ 	unsigned long r2;
+ 	kernel_entry = (void (*)(int, int, uint))images->ep;
++	if (IS_ENABLED(CONFIG_ARCH_SUNXI) && !(flag & BOOTM_STATE_OS_FAKE_GO))
++		lilvo_stage(0x15, 0);	/* LILVO S：马上跳进内核 */
+ #ifdef CONFIG_CPU_V7M_V8M
+ 	ulong addr = (ulong)kernel_entry | 1;
+ 	kernel_entry = (void *)addr;
+# + CONFIG_SPL_LEGACY_IMAGE_CRC_CHECK=y

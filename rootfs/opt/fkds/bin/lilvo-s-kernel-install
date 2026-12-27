@@ -1,0 +1,30 @@
+#!/bin/sh
+# lilvo-s-kernel-install <新 zImage 或 -> <新 dtb 或 ->   —— LILVO S 更新包里换内核 / 设备树用
+#   1. 把现在正在用的 zImage 和 dtb 另存成 "上一个"（zImage.prev / dtb/lilvo-s.prev.dtb），prev.conf 指向它们
+#   2. 再换上新的（先写临时文件、核对大小、再改名）
+#   新内核连续 3 次没能开机到"网页服务起来"，U-Boot 第 4 次自动用 prev.conf 启动上一个。
+#   只有在当前这次开机是成功的（开机计数已清零）时才允许换，免得把坏内核存成"上一个"。
+export PATH=/opt/fkds/bin:/opt/fkds/bb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Z=$1; D=$2; DTB=dtb/sun8i-v3s-lilvo-funkey-s.dtb
+[ -n "$Z" ] && [ -n "$D" ] || { echo "usage: lilvo-s-kernel-install <zImage|-> <dtb|->"; exit 2; }
+grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null || { echo "not a LILVO S"; exit 1; }
+grep -q "lilvo.slot=prev" /proc/cmdline && { echo "running the PREVIOUS kernel (fallback) - refusing to overwrite it; fix the main kernel first"; exit 1; }
+[ "$(lilvo_s_hw bootcount)" = 0 ] || { echo "this boot is not marked OK - refusing"; exit 1; }
+[ "$Z" = - ] || [ -s "$Z" ] || { echo "no such file: $Z"; exit 1; }
+[ "$D" = - ] || [ -s "$D" ] || { echo "no such file: $D"; exit 1; }
+B=$(fkds-storage bootpart) || { echo "cannot mount the boot partition"; exit 1; }
+[ -f $B/zImage ] && [ -f $B/$DTB ] && [ -f $B/extlinux/extlinux.conf ] || { echo "boot partition looks wrong ($B)"; fkds-storage bootpart-off; exit 1; }
+put() {  # put <源> <目标>：临时文件 → 核对 → 改名
+  cp "$1" "$2.new" && sync && [ "$(wc -c < "$1")" = "$(wc -c < "$2.new")" ] && [ "$(md5sum < "$1")" = "$(md5sum < "$2.new")" ] && mv "$2.new" "$2"
+}
+put $B/zImage $B/zImage.prev && put $B/$DTB $B/dtb/lilvo-s.prev.dtb || { echo "saving the current kernel failed"; fkds-storage bootpart-off; exit 1; }
+sed -e 's#^DEFAULT .*#DEFAULT lilvo-s-prev#' -e 's#^LABEL .*#LABEL lilvo-s-prev#' -e 's#KERNEL /zImage$#KERNEL /zImage.prev#' \
+    -e "s#FDT /$DTB#FDT /dtb/lilvo-s.prev.dtb#" -e 's#lilvo.slot=main#lilvo.slot=prev#' $B/extlinux/extlinux.conf > $B/extlinux/prev.conf.new && mv $B/extlinux/prev.conf.new $B/extlinux/prev.conf
+grep -q "zImage.prev" $B/extlinux/prev.conf && grep -q "lilvo.slot=prev" $B/extlinux/prev.conf || { echo "prev.conf is wrong"; fkds-storage bootpart-off; exit 1; }
+sync
+rc=0
+[ "$Z" = - ] || put "$Z" $B/zImage || rc=1
+[ "$D" = - ] || put "$D" $B/$DTB || rc=1
+sync; fkds-storage bootpart-off
+[ $rc = 0 ] && echo "kernel files installed; previous ones kept as fallback" || echo "installing the new kernel files FAILED"
+exit $rc

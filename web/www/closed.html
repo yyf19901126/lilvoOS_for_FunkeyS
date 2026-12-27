@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lilvo · FunKey S</title>
+<script src="/fm/lang.js"></script>
+<style>
+@font-face { font-family: Nunito; font-weight: 400; src: url(/fonts/nunito-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 700; src: url(/fonts/nunito-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 800; src: url(/fonts/nunito-latin-800-normal.woff2) format("woff2"); }
+:root { --bg:#0E0F12; --surf:#1A1C21; --surf2:#14161A; --line:#2A2D35; --line2:#3A3D47; --text:#F3F1EC; --muted:#A3A3AC; --dim:#8A8B94; --acc:#FF8A3D; --accfg:#1A0E05; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 Nunito, -apple-system, "PingFang SC", "Hiragino Sans", "Microsoft YaHei", sans-serif; }
+a { color: var(--acc); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.logo { font-weight: 800; font-size: 22px; letter-spacing: .5px; color: var(--text); text-decoration: none; }
+.sub { color: var(--muted); font-size: 14px; }
+.sp { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.wrap { display: flex; gap: 32px; padding: 24px; max-width: 1180px; margin: 0 auto; }
+nav { flex: 0 0 220px; position: sticky; top: 16px; align-self: flex-start; display: flex; flex-direction: column; gap: 2px; }
+nav .navh { font-size: 12px; font-weight: 800; color: var(--acc); letter-spacing: 1px; padding: 0 12px 8px; }
+nav a { display: block; padding: 8px 12px; border-radius: 10px; color: var(--text); text-decoration: none; font-weight: 700; }
+nav a:hover { background: var(--surf); }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+section { display: flex; flex-direction: column; gap: 12px; }
+h1 { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2; }
+h2 { margin: 0; font-size: 21px; font-weight: 800; padding-top: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
+h3 { margin: 4px 0 0; font-size: 16px; font-weight: 800; }
+p { margin: 0; }
+ul, ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.lead { color: var(--muted); font-size: 16px; max-width: 70ch; }
+.card { background: var(--surf); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.card.acc { border: 1px solid var(--acc); background: #1F1712; }
+.tw { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; min-width: 460px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 800; background: var(--surf2); }
+tr:last-child td { border-bottom: 0; }
+kbd { display: inline-block; min-width: 24px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line2); border-bottom-width: 2px; background: var(--surf2); font: 800 13px/1.5 Nunito, sans-serif; text-align: center; white-space: nowrap; }
+code { font: 13px ui-monospace, Menlo, monospace; background: var(--surf2); padding: 1px 6px; border-radius: 6px; }
+.note { color: var(--dim); font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+@media (max-width: 760px) { nav { display: none; } .wrap, header { padding: 16px; } h1 { font-size: 26px; } }
+@media print { header, nav { display: none; } html, body { background: #fff; color: #000; } .card { background: #f4f4f4; } }
+</style>
+<style>.mid { max-width: 520px; margin: 12vh auto 0; padding: 24px; display: flex; flex-direction: column; gap: 16px; }</style>
+</head>
+<body>
+<header><span class="logo">lilvo</span><span class="sub">FunKey S</span></header>
+<div class="mid"><h1 id="t"></h1><p class="lead" id="b"></p><p class="note" id="w"></p></div>
+<script>
+var z = window.LANG === "zh", g = function (i, s) { document.getElementById(i).innerHTML = s; };
+if (z) document.documentElement.lang = "zh-CN";
+g("t", z ? "请在掌机上打开“游戏管理”" : "Open Game Manager on the console");
+g("b", z ? "按 <kbd>MENU</kbd> 进入设置，选最上面的<b>游戏管理</b>。如果正在玩游戏，请先退出。" : "Press <kbd>MENU</kbd> for Settings and choose <b>Game Manager</b> at the top. If a game is running, exit it first.");
+g("w", z ? "打开后这个页面会自动继续。 <a href=\"/guide.html\">使用手册</a>" : "This page continues by itself once it is open. <a href=\"/guide.html\">User guide</a>");
+setInterval(function () { fetch("/fm/open").then(function (r) { return r.json(); }).then(function (j) { if (j.open) location.reload(); }).catch(function () {}); }, 1500);
+</script>
+</body>
+</html>

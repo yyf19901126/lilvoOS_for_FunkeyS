@@ -1,0 +1,170 @@
+#!/bin/sh
+# LILVO 开机脚本（busybox init 的 sysinit）。和 DS Micro 共用一份，按设备树认板子：FKS=1 = LILVO S；REVC5=1 = DS Micro，在 LILVO S 上不走
+# 更新包 55：先起显示服务、启动器、按键（只用系统分区 ext4），游戏分区（p3）在后面挂；
+#   挂好后建 /run/fkds/storage-ready，启动器在开机画面下面扫库。网页服务不再开机就起，改成 Settings > Game Manager 里按需开。
+#   每一步后记 "开机秒数 步骤名" 到 /run/boot-trace（52 起）。
+BB=/opt/fkds/bin/busybox
+export PATH=/opt/fkds/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mount -t tmpfs -o mode=755 tmpfs /run
+T(){ read u x < /proc/uptime; echo "$u $*" >> /run/boot-trace; }
+T run-mounted
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+mount -o remount,rw /
+# LILVO S（FunKey S，Allwinner V3s）：同一套系统，按设备树认板子
+FKS=0; grep -q "lilvo,funkey-s" /proc/device-tree/compatible 2>/dev/null && FKS=1
+if [ $FKS = 1 ]; then hostname lilvo-s; else hostname fkds; fi
+$BB ifconfig lo 127.0.0.1 up
+mkdir -p /run/fkds && chmod 777 /run/fkds
+mkdir -p /boot/fkds /var/lib/fkds/logs /var/lib/fkds/lilvo
+# LILVO S（17 重排，为了开机快）：
+#   1. 按键、显示服务、启动器最先起（启动器先放开机画面）
+#   2. 紧接着挂游戏分区——挂好启动器就出列表，或直接接着上次的游戏
+#   3. USB 网卡 + 网页（lilvo-s.local）等界面出来再起，不和它抢 CPU；最多等 4 秒，所以黑屏、按键没反应时照样能从网页装更新包
+#   AXP209 充电电流 400 mA（U-Boot 里已经设过一次）。背光由内核调光，18 起开机全程亮着，显示服务把屏初始化好再换成玩家设的亮度。
+#   开机计时：/run/fkds/s-bt（程序自己记），最后存进 /var/lib/fkds/logs/s-boot-times.txt
+S_STORAGE=0
+if [ $FKS = 1 ]; then
+  /opt/fkds/bin/lilvo_s_hw init > /var/lib/fkds/logs/hwinit.txt 2>&1
+  /opt/fkds/bin/lilvo_s_hw stage 0x20
+  ( /opt/fkds/bin/lilvo_s_keyd > /run/fkds/keyd.log 2>&1 & )
+  /opt/fkds/bin/lilvo-s-ui start
+  T s-ui-started
+  mkdir -p /var/lib/misc; : > /var/lib/misc/udhcpd.leases 2>/dev/null
+  ( i=0; while [ ! -f /run/fkds/ui-ready ] && [ $i -lt 20 ]; do sleep 0.2; i=$((i+1)); done
+    /opt/fkds/bin/fkds-gadget start > /run/fkds/gadget.log 2>&1; /opt/fkds/bin/fkds-web on > /dev/null 2>&1; T s-web-up ) &
+  ( /opt/fkds/bin/lilvo-s-sound init > /run/fkds/s-sound.log 2>&1 & )
+  if [ ! -f /var/lib/fkds/firstboot ]; then
+    /opt/fkds/bin/fkds-storage boot && S_STORAGE=1
+    T s-storage
+  fi
+fi
+
+# 55：fkds.conf 在游戏分区上，游戏分区挂好之前用 ext4 上的副本（每次开机挂好后更新）
+EC=/var/lib/fkds/fkds.conf; [ -f $EC ] || EC=/opt/fkds/etc/fkds.conf.default
+# 显示 / 声音服务先看 /run 里的音量、亮度（存在 ext4）
+for f in volume brightness; do [ -f /var/lib/fkds/lilvo/$f ] && cp /var/lib/fkds/lilvo/$f /run/fkds/$f; done
+chmod 666 /run/fkds/volume /run/fkds/brightness 2>/dev/null
+REVC5=0; grep -q "fkds,revc5" /proc/device-tree/compatible 2>/dev/null && REVC5=1
+
+# 开机计数（冷启动测试用：每次开机加一行；数行数就知道成功开机了几次）
+echo "boot $(( $(wc -l < /var/lib/fkds/logs/boots.txt 2>/dev/null || echo 0) + 1 ))  $(tr -d '\0' < /proc/device-tree/model)" >> /var/lib/fkds/logs/boots.txt
+T boot-count
+# DS Micro 主板：尽早把 AXP209 的 USB 输入限流放到 900 mA、开 ADC，配好按键扩展、释放触摸复位
+[ $REVC5 = 1 ] && /opt/fkds/bin/fkds_hwtest init > /var/lib/fkds/logs/hwinit.txt 2>&1
+T hwtest-init
+# 内核模块依赖（第一次开机）
+[ ! -e /proc/modules ] || [ -f /lib/modules/$(uname -r)/modules.dep ] || $BB depmod      # 18：瘦身内核没有模块，跳过
+T depmod
+
+# 55：显示服务 + 启动器最先起（启动器先放开机画面，等 /run/fkds/storage-ready 再扫库）
+[ $REVC5 = 1 ] && ( setsid /opt/fkds/bin/fkds-dispd-run < /dev/null > /dev/null 2>&1 & )
+# LILVO S 有自己的启动器（上面 lilvo-s-ui 已经起了），不跑 DS Micro 的
+[ $FKS = 0 ] && ( . $EC 2>/dev/null; [ "${LILVO:-1}" != 0 ] && setsid /opt/fkds/bin/lilvo-run < /dev/null > /dev/null 2>&1 & )
+T ui-started
+# 虚拟键盘（网页远程用）：必须比 DraStic 先启动，SDL 只在启动时扫描一次输入设备
+/opt/fkds/bin/fkds_inputd < /dev/null > /dev/null 2> /run/fkds/inputd.log &
+# 实体按键（RevC5 起）：PCAL6416 + 电源键 → 虚拟键盘 "LILVO keys"
+[ $REVC5 = 1 ] && { /opt/fkds/bin/fkds_keyd < /dev/null > /dev/null 2> /run/fkds/keyd.log & }
+# 下屏触摸（RevC5 起）：CST816D → /run/fkds/touch
+[ $REVC5 = 1 ] && { ( . $EC 2>/dev/null; exec /opt/fkds/bin/fkds_touchd ) < /dev/null > /dev/null 2> /run/fkds/touchd.log & }
+T input-started
+
+# 更新包 28：死机现场（日志放 ext4 /var/lib/fkds/logs；判定为死机时，游戏分区挂好后再拷一份到 SD 卡 logs/ 给 Mac 看）
+mkdir -p /sys/fs/pstore; mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+L=/var/lib/fkds/logs; N=$(wc -l < /var/lib/fkds/logs/boots.txt 2>/dev/null || echo 0); C=""
+if ls /sys/fs/pstore/dmesg-* > /dev/null 2>&1 || { ls /sys/fs/pstore/console-* > /dev/null 2>&1 && [ ! -f $L/last/CLEAN ]; }; then
+  C=$L/crash-boot$N; mkdir -p $C; cp /sys/fs/pstore/* $C/ 2>/dev/null; [ -d $L/last ] && cp -r $L/last $C/apps
+  echo "crash-boot$N $(date)" >> $L/crashes.txt
+elif ls /sys/fs/pstore/console-* > /dev/null 2>&1; then cat /sys/fs/pstore/console-* > $L/prev-console.txt 2>/dev/null
+fi
+rm -f /sys/fs/pstore/*
+rm -rf $L/prev; [ -d $L/last ] && mv $L/last $L/prev
+T crash-check
+# 卡死检测：单个 CPU 卡死 / 关中断太久 / RCU 卡住 → 内核崩溃 → 日志留进 pstore → 10 秒后自动重启；魔术键打开（串口 break + 字母）
+for k in softlockup_panic=1 hardlockup_panic=1 panic_on_rcu_stall=1 sysrq=1; do [ -e /proc/sys/kernel/${k%=*} ] && echo ${k#*=} > /proc/sys/kernel/${k%=*} 2>/dev/null; done
+# 硬件看门狗（整机冻住 16 秒自动复位）+ 日志同步；fkds.conf 里 FKDS_WDOG=0 只同步日志不喂狗
+( . $EC 2>/dev/null; /opt/fkds/bin/fkds_wdog < /dev/null > /dev/null 2> /run/fkds/wdog.log & )
+T wdog-started
+
+# USB：OTG 口出一个 USB 网卡（ECM，Mac 免驱）+ 一个 USB 串口（放后台，它自己要等 1 秒）；清掉旧租约
+: > /var/lib/misc/udhcpd.leases 2>/dev/null
+[ $FKS = 1 ] || ( /opt/fkds/bin/fkds-gadget start > /run/fkds/gadget.log 2>&1 & )
+T gadget-bg
+# 声音（更新包 12）：DraStic 写虚拟声卡 snd-dummy 控速，fkds_audiod 把声音写进板载 codec。插了 USB 声卡就用 USB 声卡
+if ! grep -q '[0-9] \[' /proc/asound/cards 2>/dev/null; then
+  if [ $REVC5 = 1 ] && $BB modprobe snd-dummy pcm_devs=1 pcm_substreams=1 2>/dev/null; then
+    /opt/fkds/bin/fkds_audiod < /dev/null > /dev/null 2> /run/fkds/audiod.log &
+  else
+    $BB modprobe snd-dummy pcm_devs=1 pcm_substreams=1 2>/dev/null
+  fi
+fi
+# ssh：dropbear（SD 卡上的 authorized_keys 在游戏分区挂好后装）
+mkdir -p /etc/dropbear /root/.ssh
+/opt/fkds/bin/dropbearmulti dropbear -R -B
+T dropbear
+# 写卡更及时（更新包 18b）：脏数据最多留 2 秒就写进 SD 卡
+echo 200 > /proc/sys/vm/dirty_expire_centisecs; echo 100 > /proc/sys/vm/dirty_writeback_centisecs
+[ -e /sys/class/graphics/fbcon/cursor_blink ] && echo 0 > /sys/class/graphics/fbcon/cursor_blink
+
+# 游戏分区（有 p3 用 p3，否则 p1）：先检查 / 修复再挂到 /boot/fkds（更新包 30）
+# 出厂镜像第一次开机：把卡上剩下的空间建成游戏分区 p3 并格式化（做完删标记，以后不再跑）
+[ -f /var/lib/fkds/firstboot ] && { /opt/fkds/bin/fkds-firstboot; T firstboot; }
+[ $S_STORAGE = 1 ] || /opt/fkds/bin/fkds-storage boot      # LILVO S 上面已经挂过了
+mkdir -p /boot/fkds/logs /boot/fkds/roms
+touch /run/fkds/storage-ready
+T storage-boot
+
+# 55：更新 fkds.conf 副本；内容变了（在 Mac 上改过）就重启显示服务（启动器会自动重连）
+if [ -f /boot/fkds/fkds.conf ] && [ "$($BB md5sum < /boot/fkds/fkds.conf)" != "$($BB md5sum < /var/lib/fkds/fkds.conf 2>/dev/null)" ]; then
+  cp /boot/fkds/fkds.conf /var/lib/fkds/fkds.conf.tmp && mv /var/lib/fkds/fkds.conf.tmp /var/lib/fkds/fkds.conf
+  if [ $REVC5 = 1 ]; then
+    touch /run/fkds/dispd.stop; $BB killall fkds-dispd-run fkds_dispd 2>/dev/null; sleep 0.3
+    ( setsid /opt/fkds/bin/fkds-dispd-run < /dev/null > /dev/null 2>&1 & )
+  fi
+  T conf-changed
+fi
+# 死机现场拷一份到 SD 卡
+[ -n "$C" ] && ( cp -r $C /boot/fkds/logs/ && cp $L/crashes.txt /boot/fkds/logs/ ) 2>/dev/null
+[ -f /boot/fkds/authorized_keys ] && cp /boot/fkds/authorized_keys /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+# Mac 上可以在 SD 卡放一个 autorun.sh，开机自动执行（这时不跑启动器）
+if [ -f /boot/fkds/autorun.sh ]; then
+  /opt/fkds/bin/lilvo-stop > /dev/null 2>&1
+  ( sh /boot/fkds/autorun.sh > /boot/fkds/logs/autorun.txt 2>&1 & )
+fi
+# 55：网页服务平时不开（Settings > Game Manager 里打开）；开发时 fkds.conf 写 FKDS_WEB=always 就开机自动开
+( . /var/lib/fkds/fkds.conf 2>/dev/null; [ "$FKDS_WEB" = always ] && /opt/fkds/bin/fkds-web on > /dev/null 2>&1 & )
+# 每次开机把系统信息写到 ext4 logs（没接串口时排查用；放后台）
+( sleep 5; /opt/fkds/bin/fkds-info > /var/lib/fkds/logs/boot-info.txt 2>&1; dmesg > /var/lib/fkds/logs/dmesg.txt; sync ) &
+# LILVO S：这次开机算成功的标准 = USB 控制器在、网页服务在跑；18 起主内核还要求 I2C、屏的 SPI、背光、声卡、USB 网卡都在（少一样就等于装坏了，宁可退回上一个内核）。成功就把 U-Boot 的开机计数清零；
+#   连续 3 次没走到这里，U-Boot 第 4 次自动改用上一个内核（/extlinux/prev.conf）。
+if [ $FKS = 1 ]; then
+  /opt/fkds/bin/lilvo_s_hw info >> /var/lib/fkds/logs/hwinit.txt 2>&1
+  i=0; while [ $i -lt 20 ] && ! $BB pidof fkds_webd > /dev/null; do sleep 0.5; i=$((i+1)); done
+  miss=""
+  if ! grep -q "lilvo.slot=prev" /proc/cmdline; then
+    for x in /dev/i2c-0 /dev/spidev0.0 /sys/class/backlight/backlight /proc/asound/card0 /sys/class/net/usb0; do
+      n=0; while [ ! -e $x ] && [ $n -lt 10 ]; do sleep 0.5; n=$((n+1)); done; [ -e $x ] || miss="$miss $x"
+    done
+  fi
+  if [ -z "$miss" ] && [ -n "$(ls /sys/class/udc 2>/dev/null)" ] && $BB pidof fkds_webd > /dev/null; then
+    /opt/fkds/bin/lilvo_s_hw bootok > /run/fkds/bootok.log 2>&1; /opt/fkds/bin/lilvo_s_hw stage 0x2f
+  else
+    echo "not marking this boot OK (missing:$miss; udc: $(ls /sys/class/udc 2>/dev/null), webd: $($BB pidof fkds_webd))" > /run/fkds/bootok.log
+    { date; uname -r; cat /run/fkds/bootok.log; } >> /var/lib/fkds/logs/kernel-notok.txt
+  fi
+  grep -q "lilvo.slot=prev" /proc/cmdline && echo "$(date) booted the PREVIOUS kernel (fallback)" >> /var/lib/fkds/logs/kernel-fallback.txt
+  # 17：这次开机的计时存一行，留最近 30 次
+  ( sleep 6; L=/var/lib/fkds/logs/s-boot-times.txt; echo "$(date '+%m-%d %H:%M') $(uname -r | sed 's/.*-//') $(head -c 300 /run/fkds/s-bt 2>/dev/null)" >> $L; tail -n 30 $L > $L.tmp && mv $L.tmp $L ) &
+  # 13：开机 6 秒后自己记一份界面自检（/var/lib/fkds/logs/s-ui.txt），出问题时看这一个文件就够
+  ( sleep 6; /opt/fkds/bin/lilvo-s-ui report > /var/lib/fkds/logs/s-ui.txt 2>&1; sync ) &
+fi
+sync
+T done
+exit 0
