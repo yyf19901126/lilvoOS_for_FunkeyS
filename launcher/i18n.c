@@ -19,7 +19,7 @@ static const char *const Z[][2] = {
     { "Game Manager", "游戏管理" }, { "GAME MANAGER", "游戏管理" }, { "CLOSE", "关闭" }, { "or", "或" }, { "Connect to a computer by USB", "用 USB 线连接电脑" }, { "Open this in its browser:", "在电脑浏览器里打开：" },
     { "Waiting for the USB cable", "等待插入 USB 线" }, { "Cable in, no computer found yet", "已插线，还没认到电脑" }, { "Connected to the computer", "已连上电脑" }, { "Page is open on the computer", "电脑上已打开网页" }, { "Receiving files...", "正在接收文件..." }, { "Computer found, no network yet", "认到电脑了，网络还没通" },
     { "Still working. Press B again to stop", "还没传完，再按 B 强制关闭" },
-    { "No games here yet", "这里还没有游戏" }, { "No picture", "没有画面" },
+    { "No games here yet", "这里还没有游戏" }, { "Buttons not found", "没找到按键芯片" }, { "No picture", "没有画面" },
     /* 底部按键提示 */
     { "SETTINGS", "设置" }, { "OPEN", "打开" }, { "BACK", "返回" }, { "PLAY", "开始" }, { "CHANGE", "切换" }, { "ADJUST", "调节" }, { "ON/OFF", "开 / 关" }, { "SLOT", "换位置" },
     /* 设置 */

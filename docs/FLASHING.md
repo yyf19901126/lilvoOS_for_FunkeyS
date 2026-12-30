@@ -56,7 +56,7 @@ This is normal: the card has a Linux partition that your computer doesn't know. 
 
    ```
    cd ~/Downloads
-   unzip lilvo-s-0.1.0-dev32.img.zip
+   unzip lilvo-s-0.1.0-dev33.img.zip
    ```
 
    If the file isn't found, your browser may have unzipped it already. Use the `.img` in that folder.
@@ -65,7 +65,7 @@ This is normal: the card has a Linux partition that your computer doesn't know. 
 
    ```
    diskutil unmountDisk /dev/diskN
-   sudo dd if=lilvo-s-0.1.0-dev32.img of=/dev/rdiskN bs=4m
+   sudo dd if=lilvo-s-0.1.0-dev33.img of=/dev/rdiskN bs=4m
    ```
 
    Nothing appears while you type your password; press Return after it. There is no progress display; press `Ctrl + T` to see how far it is.
@@ -94,7 +94,7 @@ Windows has no built-in command for writing images, so use our small script [`wr
 
    ```
    cd $HOME\Downloads
-   Expand-Archive lilvo-s-0.1.0-dev32.img.zip -DestinationPath .
+   Expand-Archive lilvo-s-0.1.0-dev33.img.zip -DestinationPath .
    ```
 
    If your administrator is a different account, `$HOME` points to that account. Use the full path instead, for example `cd C:\Users\yourname\Downloads`.
@@ -110,7 +110,7 @@ Windows has no built-in command for writing images, so use our small script [`wr
 5. Write the card, with your disk number instead of `N`:
 
    ```
-   powershell -ExecutionPolicy Bypass -File .\write-card.ps1 -Image .\lilvo-s-0.1.0-dev32.img -Disk N
+   powershell -ExecutionPolicy Bypass -File .\write-card.ps1 -Image .\lilvo-s-0.1.0-dev33.img -Disk N
    ```
 
    It shows the card's name and size. Check them, type the disk number again and press Enter to start.

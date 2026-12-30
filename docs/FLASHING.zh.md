@@ -56,7 +56,7 @@ Mac 和 Windows 步骤一样。
 
    ```
    cd ~/Downloads
-   unzip lilvo-s-0.1.0-dev32.img.zip
+   unzip lilvo-s-0.1.0-dev33.img.zip
    ```
 
    如果提示找不到文件，可能是浏览器已经自动解压了，直接用文件夹里的 `.img`。
@@ -65,7 +65,7 @@ Mac 和 Windows 步骤一样。
 
    ```
    diskutil unmountDisk /dev/diskN
-   sudo dd if=lilvo-s-0.1.0-dev32.img of=/dev/rdiskN bs=4m
+   sudo dd if=lilvo-s-0.1.0-dev33.img of=/dev/rdiskN bs=4m
    ```
 
    输入密码时屏幕上不显示字符，输完按回车。写的时候没有进度，按 `Ctrl + T` 可以看写了多少。
@@ -94,7 +94,7 @@ Windows 没有自带写镜像的命令，用仓库里的小脚本 [`write-card.p
 
    ```
    cd $HOME\Downloads
-   Expand-Archive lilvo-s-0.1.0-dev32.img.zip -DestinationPath .
+   Expand-Archive lilvo-s-0.1.0-dev33.img.zip -DestinationPath .
    ```
 
    如果管理员是另一个账号，`$HOME` 会指向那个账号，请写完整路径，例如 `cd C:\Users\你的用户名\Downloads`。
@@ -110,7 +110,7 @@ Windows 没有自带写镜像的命令，用仓库里的小脚本 [`write-card.p
 5. 写卡，把 `N` 换成盘号：
 
    ```
-   powershell -ExecutionPolicy Bypass -File .\write-card.ps1 -Image .\lilvo-s-0.1.0-dev32.img -Disk N
+   powershell -ExecutionPolicy Bypass -File .\write-card.ps1 -Image .\lilvo-s-0.1.0-dev33.img -Disk N
    ```
 
    它会显示这张卡的名字和容量，核对后再输入一次盘号，按回车开始。

@@ -45,7 +45,7 @@ Ubuntu 24.04 或类似系统：
 ```
 sudo apt install build-essential git gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
 make                  # 第一次会下载并编译所有模拟器内核
-make package V=33     # 得到 build/lilvo-s-update-33.tgz，在网页的 System update 里装
+make package V=34     # 得到 build/lilvo-s-update-34.tgz，在网页的 System update 里装
 ```
 
 基础根文件系统（精简的 Debian 13，带 busybox、dropbear、exFAT 工具）太大，不放进 git，作为 `lilvo-s-base-rootfs.tar.xz` 附在发布页，那里也有做好的整卡镜像。做法见 [docs/BUILDING.md](docs/BUILDING.md)。

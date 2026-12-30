@@ -45,7 +45,7 @@ On Ubuntu 24.04 or similar:
 ```
 sudo apt install build-essential git gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
 make                  # downloads and builds the cores the first time
-make package V=33     # build/lilvo-s-update-33.tgz, install it from System update on the web page
+make package V=34     # build/lilvo-s-update-34.tgz, install it from System update on the web page
 ```
 
 To try the launcher on a PC, see [docs/BUILDING.md](docs/BUILDING.md).

@@ -1,5 +1,5 @@
 // lilvo_s_keyd —— LILVO S（FunKey S）按键服务（更新包 10 起；13 加电池，2026-12-26）
-//   PCAL6416（I2C0，0x20）上的 12 个键 + 合盖脚，AXP209（0x34）上的电源键（机器上印着 MENU）→ 虚拟键盘 "LILVO keys"。
+//   按键芯片（I2C0，PCAL9539A 0x76 或 PCAL6416A 0x20）上的 12 个键 + 合盖脚，AXP209（0x34）上的电源键（机器上印着 MENU）→ 虚拟键盘 "LILVO keys"。
 //   键码和 DS Micro 的 fkds_keyd 一样，启动器和模拟器前端不用改：
 //     方向键；A = 空格，B = 左 Ctrl，X = 左 Shift，Y = 左 Alt；L = E，R = T；START = 回车；
 //     Fn：按下 / 松开发 F13（原始状态），单按松开时再发一下右 Ctrl（当 SELECT 用）；
@@ -23,6 +23,9 @@
 //   21：和 FunKey S 原系统逐项核对后补上：
 //       电源键开机要按多久（REG36 位 7:6）明确设成 1 秒——以前没设，换过电池后会变成芯片默认的 3 秒；
 //       电量改用 AXP209 自带的电量计（REG B9，和原装一样乘 1.2 封顶 100），读不到才用电压估；电量计 ≤ 2% 且电压也低才算没电。
+//   33：按键芯片有两种：PCAL9539A（0x76）和 PCAL6416A（0x20），寄存器一样。和原装一样先试 0x76 再试 0x20。
+//       没找到不再退出：接着试，电源键和电池照常；3 秒还没有就建 /run/fkds/keys-missing（网页见到它就直接开放，不用先按键打开游戏管理）。
+//       找到的是哪一种记在 /var/lib/fkds/logs/s-keys.txt。
 //   用法：lilvo_s_keyd [-v]
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -38,7 +41,7 @@
 #include <linux/i2c-dev.h>
 #include <linux/uinput.h>
 
-#define IO 0x20
+static int IO;                            /* 按键芯片地址，0 = 还没找到 */
 #define PMIC 0x34
 static int i2c = -1, ufd = -1, verbose;
 static int rd(int a, int reg, uint8_t *b, int n) {
@@ -126,16 +129,32 @@ static void poweroff(const char *why) {
     fprintf(stderr, "lilvo_s_keyd: %s -> power off\n", why);
     if (system("/opt/fkds/bin/lilvo-s-poweroff < /dev/null > /run/fkds/poweroff.log 2>&1 &")) {}
 }
+static void keys_note(const char *s) {     /* 和上次一样就不写卡 */
+    char old[120] = ""; FILE *f = fopen("/var/lib/fkds/logs/s-keys.txt", "r"); if (f) { if (!fgets(old, sizeof old, f)) old[0] = 0; fclose(f); old[strcspn(old, "\n")] = 0; }
+    if (strcmp(old, s)) wr_str("/var/lib/fkds/logs/s-keys.txt", s);
+}
+static int io_probe(void) {
+    static const struct { int a; const char *n; } C[] = { { 0x76, "PCAL9539A" }, { 0x20, "PCAL6416A" } };
+    uint8_t b[2], c[2] = { 0, 0 }, e[2] = { 0, 0 }; char s[120];
+    for (int i = 0; i < 2; i++) {
+        int a = C[i].a; if (rd(a, 0x4C, b, 2) || rd(a, 0x00, b, 2)) continue;
+        /* 上拉：先选"上拉"，再打开（只开按键脚）。方向寄存器只读不写：上电默认就是全输入 */
+        if (wr1(a, 0x48, 0xFF) || wr1(a, 0x49, 0xFF) || wr1(a, 0x46, 0xDF) || wr1(a, 0x47, 0xF8)) continue;
+        rd(a, 0x06, c, 2); rd(a, 0x46, e, 2); IO = a;
+        fprintf(stderr, "lilvo_s_keyd: %s at 0x%02x, dir %02x %02x (ff ff = all inputs), pull-ups %02x %02x\n", C[i].n, a, c[0], c[1], e[0], e[1]);
+        snprintf(s, sizeof s, "%s at 0x%02x, dir %02x %02x", C[i].n, a, c[0], c[1]); keys_note(s); unlink("/run/fkds/keys-missing");
+        return 1;
+    }
+    return 0;
+}
 int main(int argc, char **argv) {
     verbose = argc > 1 && !strcmp(argv[1], "-v");
-    i2c = open("/dev/i2c-0", O_RDWR | O_CLOEXEC); if (i2c < 0) { perror("/dev/i2c-0"); return 1; }
+    for (int i = 0; i < 100 && (i2c = open("/dev/i2c-0", O_RDWR | O_CLOEXEC)) < 0; i++) usleep(100000);
+    if (i2c < 0) { perror("/dev/i2c-0"); return 1; }
     uint8_t b[2], v;
-    if (rd(IO, 0x00, b, 2)) { fprintf(stderr, "lilvo_s_keyd: PCAL6416 not answering at 0x20 (0x76 boards are not supported yet)\n"); return 1; }
-    /* 上拉：先选"上拉"，再打开（只开按键脚） */
-    wr1(IO, 0x48, 0xFF); wr1(IO, 0x49, 0xFF); wr1(IO, 0x46, 0xDF); wr1(IO, 0x47, 0xF8);
-    { uint8_t c[2] = { 0, 0 }, e[2] = { 0, 0 }; rd(IO, 0x06, c, 2); rd(IO, 0x46, e, 2);
-      fprintf(stderr, "lilvo_s_keyd: PCAL6416 dir %02x %02x (ff ff = all inputs), pull-ups %02x %02x\n", c[0], c[1], e[0], e[1]); }
-    ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC); if (ufd < 0) { perror("/dev/uinput"); return 1; }
+    io_probe();
+    for (int i = 0; i < 100 && (ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC)) < 0; i++) usleep(100000);
+    if (ufd < 0) { perror("/dev/uinput"); return 1; }
     ioctl(ufd, UI_SET_EVBIT, EV_KEY);
     for (int i = 0; i < 16; i++) if (MAP[i]) ioctl(ufd, UI_SET_KEYBIT, MAP[i]);
     static const int extra[] = { KEY_RIGHTCTRL, KEY_F13, KEY_MENU, KEY_POWER, KEY_SLEEP, KEY_WAKEUP, KEY_Q, KEY_P };
@@ -152,9 +171,13 @@ int main(int argc, char **argv) {
     if (!rd(PMIC, 0x31, &v, 1)) { wr1(PMIC, 0x31, v | 0x07); fprintf(stderr, "lilvo_s_keyd: REG31 %02x -> %02x (power-off voltage 3.3 V)\n", v, v | 0x07); }
     clock_restore();
     fprintf(stderr, "lilvo_s_keyd: ready\n");
-    int stable = 0, cand = -1, same = 0, lid = 0, lid_n = 0, fn_used = 0, div = 0, err = 0, eaten = 0, l2r2 = 0, rep_bit = -1, rep_n = 0;
+    int stable = 0, cand = -1, same = 0, lid = 0, lid_n = 0, fn_used = 0, div = 0, err = 0, eaten = 0, l2r2 = 0, rep_bit = -1, rep_n = 0, miss = 0;
     for (;;) {
-        if (!rd(IO, 0x00, b, 2)) {
+        if (!IO) {      /* 33：没找到按键芯片：前 10 秒每 0.1 秒试一次，之后每秒一次 */
+            miss++;
+            if (miss % (miss < 1000 ? 10 : 100) == 0 && io_probe()) { fprintf(stderr, "lilvo_s_keyd: buttons found after %d tries\n", miss); miss = 0; cand = -1; same = 0; err = 0; }
+            else if (miss == 300) { fprintf(stderr, "lilvo_s_keyd: no button chip at 0x76 or 0x20, still trying\n"); keys_note("no button chip at 0x76 or 0x20"); wr_str("/run/fkds/keys-missing", "1"); wr_str("/run/fkds/s-osd", "text Buttons not found"); }
+        } else if (!rd(IO, 0x00, b, 2)) {
             err = 0;
             int in = b[0] | (b[1] << 8), pressed = ~in & KEYMASK;
             if (pressed == cand) same++; else { cand = pressed; same = 1; }
@@ -175,7 +198,11 @@ int main(int argc, char **argv) {
                 stable = cand;
             }
             if (rep_bit >= 0) { if (!((stable >> BIT_FN) & 1)) rep_bit = -1; else if (++rep_n >= 40 && (rep_n - 40) % 15 == 0) fn_action(rep_bit); }   /* 按住 0.4 秒后每 0.15 秒再调一格 */
-        } else if (++err == 100) fprintf(stderr, "lilvo_s_keyd: reading PCAL6416 keeps failing\n");
+        } else if (++err >= 100) {      /* 约 1 秒读不到：松开所有键，重新找 */
+            fprintf(stderr, "lilvo_s_keyd: the button chip at 0x%02x stopped answering, looking again\n", IO);
+            for (int i = 0; i < 16; i++) if ((stable >> i) & 1) { if (i == BIT_FN) key(KEY_F13, 0); else if ((l2r2 >> i) & 1) key(i == 13 ? KEY_Q : KEY_P, 0); else if (MAP[i] && !((eaten >> i) & 1)) key(MAP[i], 0); }
+            stable = l2r2 = eaten = 0; rep_bit = -1; IO = 0; miss = 0;
+        }
         if (++div >= 3) {
             div = 0;
             if (!rd(PMIC, 0x4A, &v, 1) && (v & 0x03)) {

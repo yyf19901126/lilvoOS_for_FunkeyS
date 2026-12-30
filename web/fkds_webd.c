@@ -189,7 +189,7 @@ static void cgi(conn *c, const char *path, const char *q) {
 #endif
 #define CLOSED "{\"error\":\"Game Manager is closed on the console\",\"closed\":true}"
 static int web_open(void) {
-    if (!access(RUN "/web-open", F_OK) || !access("/var/lib/fkds/lilvo/s-web-always", F_OK)) return 1;
+    if (!access(RUN "/web-open", F_OK) || !access(RUN "/keys-missing", F_OK) /* 33：按键芯片没找到，没法按键打开游戏管理 */ || !access("/var/lib/fkds/lilvo/s-web-always", F_OK)) return 1;
     FILE *f = fopen(RUN "/s-ui.pid", "r"); int p = 0; if (f) { if (fscanf(f, "%d", &p) != 1) p = 0; fclose(f); }
     return p <= 0 || (kill(p, 0) && errno == ESRCH);
 }

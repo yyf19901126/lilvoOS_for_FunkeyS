@@ -68,7 +68,7 @@ make system        # everything except the emulators, seconds
 make               # also downloads and builds the cores the first time
 make host          # launcher for the PC
 make host-gba      # one emulator for the PC
-make package V=33  # build/lilvo-s-update-33.tgz
+make package V=34  # build/lilvo-s-update-34.tgz
 ```
 
 You can check most changes without a console. Do so before asking the user to test:
@@ -89,6 +89,8 @@ Details in [docs/HARDWARE.md](docs/HARDWARE.md).
 3. Don't let the kernel manage AXP209 regulators. They power the whole board.
 4. The screen needs SPI **mode 3**, 60 MHz.
 5. A warm reset can hang. `reboot` powers off on purpose; the user turns the console on again.
+
+6. There are two button chips: PCAL9539A at 0x76 and PCAL6416A at 0x20, with the same registers. Support both, as `lilvo_s_keyd` does, and test changes with `system/test/keyd_test.c`.
 
 ## Rules that protect the user's data
 
@@ -113,7 +115,7 @@ Details in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 **Release an update:** raise the number in `DEV`, `make`, `make package`, trial-install, then test on a console. `install.sh` accepts consoles from dev 22 up to that number.
 
-**Debug a report from a user:** ask for `/var/lib/fkds/logs/s-ui.txt` (self-check after each boot) and, for a game, `s-emu.txt` and `s-emu-prev.txt` (last two games). USB: `s-usb.txt`. Screen: `s-panel.txt`. Live: `/opt/fkds/bin/lilvo-s-ui report`. Over USB: `ssh root@lilvo-s.local`, password in the README.
+**Debug a report from a user:** ask for `/var/lib/fkds/logs/s-ui.txt` (self-check after each boot) and, for a game, `s-emu.txt` and `s-emu-prev.txt` (last two games). Buttons: `s-keys.txt` (which chip was found). USB: `s-usb.txt`. Screen: `s-panel.txt`. Live: `/opt/fkds/bin/lilvo-s-ui report`. Over USB: `ssh root@lilvo-s.local`, password in the README.
 
 ## Known limits
 
